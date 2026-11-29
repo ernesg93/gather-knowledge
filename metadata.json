@@ -1,0 +1,6 @@
+{
+  "name": "Synapse Wiki",
+  "description": "Sistema híbrido de captura multimodal, taxonomía emergente, Wiki estilo Karpathy en Google Drive y puente a NotebookLM.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
