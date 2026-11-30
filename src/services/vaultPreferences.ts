@@ -108,3 +108,27 @@ export function setAutoReconnectEnabled(uid: string, enabled: boolean) {
     // Non-fatal
   }
 }
+
+const RETURNING_USER_KEY = 'synapse_returning_user';
+
+export function getHasConnectedBefore(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(RETURNING_USER_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function setHasConnectedBefore(connected: boolean) {
+  if (typeof window === 'undefined') return;
+  try {
+    if (connected) {
+      window.localStorage.setItem(RETURNING_USER_KEY, 'true');
+    } else {
+      window.localStorage.removeItem(RETURNING_USER_KEY);
+    }
+  } catch {
+    // Non-fatal
+  }
+}

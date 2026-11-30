@@ -36,6 +36,7 @@ interface DriveSetupViewProps {
   onConfirmInitialize: (indexExisting: boolean) => void;
   onCancelInspection: () => void;
   onOpenDoc?: () => void;
+  onBackToLanding?: () => void;
 }
 
 function formatLastUsed(isoDate: string): string {
@@ -74,6 +75,7 @@ export function DriveSetupView({
   onConfirmInitialize,
   onCancelInspection,
   onOpenDoc,
+  onBackToLanding,
 }: DriveSetupViewProps) {
   const rememberedTopVault = recentVaults[0] ?? null;
 
@@ -91,6 +93,15 @@ export function DriveSetupView({
               </h1>
             </div>
             <div className="flex min-w-0 flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-400">
+              {!user && onBackToLanding && (
+                <button
+                  type="button"
+                  onClick={onBackToLanding}
+                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 border border-slate-200 bg-white px-3 font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-950 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                >
+                  ← Ver portada
+                </button>
+              )}
               {onOpenDoc && (
                 <button
                   type="button"

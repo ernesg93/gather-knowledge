@@ -32,6 +32,7 @@ import {
 import { DocumentationView } from './components/DocumentationView.tsx';
 import { DriveSetupView } from './components/DriveSetupView.tsx';
 import { KnowledgeGraphView } from './components/KnowledgeGraphView.tsx';
+import { LandingPageView } from './components/LandingPageView.tsx';
 import { NotebookBridgeView } from './components/NotebookBridgeView.tsx';
 import { QAConsultantView } from './components/QAConsultantView.tsx';
 import { SeedbedView } from './components/SeedbedView.tsx';
@@ -55,11 +56,13 @@ import {
 } from './services/googleDrive.ts';
 import {
   getAutoReconnectEnabled,
+  getHasConnectedBefore,
   getRecentVaults,
   mergeDiscoveredVaults,
   recordRecentVault,
   removeRecentVault,
   setAutoReconnectEnabled,
+  setHasConnectedBefore,
 } from './services/vaultPreferences.ts';
 import {
   buildMergedWikiPageMarkdown,
@@ -162,6 +165,10 @@ export function App() {
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
   const [isDarkMode, setIsDarkMode] = useState(false);
+  const [hasConnectedBefore, setHasConnectedBeforeState] = useState<boolean>(() =>
+    getHasConnectedBefore()
+  );
+  const [showDriveSetupFromLanding, setShowDriveSetupFromLanding] = useState(false);
 
   const navigateTab = useCallback((nextTab: ActiveTab) => {
     setActiveTab(nextTab);
@@ -262,6 +269,8 @@ export function App() {
       autoReconnectAttemptedUidRef.current = null;
       return;
     }
+    setHasConnectedBefore(true);
+    setHasConnectedBeforeState(true);
     setRecentVaults(getRecentVaults(user.uid));
     setAutoReconnectEnabledState(getAutoReconnectEnabled(user.uid));
   }, [user]);
@@ -344,6 +353,9 @@ export function App() {
       const { user: signedUser, accessToken: token } = await googleSignIn(user?.email ?? undefined);
       setUser(signedUser);
       setAccessToken(token);
+      setHasConnectedBefore(true);
+      setHasConnectedBeforeState(true);
+      setShowDriveSetupFromLanding(true);
     } catch (err) {
       setSetupError(
         err instanceof Error ? err.message : 'No se pudo completar el inicio de sesión con Google.'
@@ -358,6 +370,9 @@ export function App() {
     autoReconnectAttemptedUidRef.current = null;
     autoReconnectCancelledRef.current = false;
     await logout();
+    setHasConnectedBefore(false);
+    setHasConnectedBeforeState(false);
+    setShowDriveSetupFromLanding(false);
     setUser(null);
     setAccessToken(null);
     setWorkspace(null);
@@ -1433,6 +1448,23 @@ export function App() {
       );
     }
 
+    if (!user && !hasConnectedBefore && !showDriveSetupFromLanding) {
+      return (
+        <LandingPageView
+          isLoggingIn={isLoggingIn}
+          errorMessage={setupError}
+          isDarkMode={isDarkMode}
+          onToggleDarkMode={toggleDarkMode}
+          onGoogleLogin={() => void handleGoogleLogin()}
+          onEnterDriveSetup={() => {
+            setSetupError(null);
+            setShowDriveSetupFromLanding(true);
+          }}
+          onOpenDoc={openStandaloneDoc}
+        />
+      );
+    }
+
     return (
       <DriveSetupView
         user={user}
@@ -1463,6 +1495,10 @@ export function App() {
         }}
         onCancelInspection={() => setPendingInspection(null)}
         onOpenDoc={openStandaloneDoc}
+        onBackToLanding={() => {
+          setSetupError(null);
+          setShowDriveSetupFromLanding(false);
+        }}
       />
     );
   }

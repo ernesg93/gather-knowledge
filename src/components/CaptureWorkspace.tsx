@@ -476,10 +476,6 @@ export function CaptureWorkspace({
     () => queueItems.filter((item) => item.status === 'queued'),
     [queueItems]
   );
-  const analyzingItem = useMemo(
-    () => queueItems.find((item) => item.status === 'analyzing') ?? null,
-    [queueItems]
-  );
   const readyItems = useMemo(
     () => queueItems.filter((item) => item.status === 'ready' && item.review),
     [queueItems]
@@ -1767,24 +1763,6 @@ export function CaptureWorkspace({
               Listas: {batchProgress.completed} · En cola: {batchProgress.queued} · Errores:{' '}
               {batchProgress.failed}
             </p>
-          </div>
-        </section>
-      )}
-
-      {/* Active analysis loading skeleton */}
-      {analyzingItem && (
-        <section className="border border-slate-200 bg-white p-4 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
-          <p className="mb-3 text-xs font-medium text-blue-700 dark:text-blue-400">
-            Analizando de forma aislada: {analyzingItem.displayLabel}
-          </p>
-          <div className="space-y-4 animate-pulse">
-            <div className="h-5 w-1/3 bg-slate-200 dark:bg-slate-800" />
-            <div className="h-4 w-2/3 bg-slate-100 dark:bg-slate-800/60" />
-            <div className="grid gap-4 md:grid-cols-3">
-              <div className="h-20 bg-slate-100 dark:bg-slate-800/60" />
-              <div className="h-20 bg-slate-100 dark:bg-slate-800/60" />
-              <div className="h-20 bg-slate-100 dark:bg-slate-800/60" />
-            </div>
           </div>
         </section>
       )}
