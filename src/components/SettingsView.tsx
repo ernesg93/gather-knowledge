@@ -13,6 +13,7 @@ import {
   formatEndpointSpecLabel,
   getActiveLLMProfile,
   getEffectiveLLMProfiles,
+  parseApiJson,
   slugifyText,
 } from '../services/markdownUtils.ts';
 import type {
@@ -197,7 +198,20 @@ export function SettingsView({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ endpoint }),
       });
-      const data = (await res.json()) as ProviderTestResult;
+      const data = await parseApiJson<ProviderTestResult & { error?: string }>(
+        res,
+        'Error probando el proveedor.'
+      );
+      if (!res.ok && data.ok === undefined) {
+        setTestResult({
+          ok: false,
+          provider: endpoint.provider,
+          model: endpoint.model,
+          latencyMs: 0,
+          message: data.error || 'Error probando el proveedor.',
+        });
+        return;
+      }
       setTestResult(data);
     } catch (err) {
       setTestResult({

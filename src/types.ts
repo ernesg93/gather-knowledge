@@ -141,6 +141,8 @@ export interface RawSource {
   attachmentFileName?: string;
 }
 
+export type WikiAuditFlag = 'stub' | 'redundant';
+
 export interface WikiPage {
   id: string;
   slug: string;
@@ -158,6 +160,7 @@ export interface WikiPage {
   etag?: string;
   updatedAt: string;
   contentPreview?: string;
+  auditFlags?: WikiAuditFlag[];
 }
 
 export interface WikiIndex {
@@ -193,6 +196,13 @@ export interface AnalyzeRequest {
   seedbedCount: number;
 }
 
+export interface WikiMergeContradiction {
+  existingClaim: string;
+  incomingClaim: string;
+  resolutionNote: string;
+  severity: 'warning' | 'conflict';
+}
+
 export interface WikiUpdateDraft {
   slug: string;
   title: string;
@@ -204,6 +214,119 @@ export interface WikiUpdateDraft {
   wikilinks: string[];
   markdownSectionToAppend: string;
   fullDraftMarkdown: string;
+  mergeStatus?: 'pending' | 'ready' | 'error';
+  mergedPreviewMarkdown?: string;
+  mergeChangeSummary?: string;
+  mergeContradictions?: WikiMergeContradiction[];
+  mergeError?: string;
+}
+
+export interface WikiMergeRequest {
+  targetTitle: string;
+  targetSlug: string;
+  existingMarkdown: string;
+  incomingSourceTitle: string;
+  incomingOneLineSummary: string;
+  incomingSectionMarkdown: string;
+  incomingTags: string[];
+  incomingEntities: string[];
+  incomingWikilinks: string[];
+  schemaConfig: SchemaConfig;
+}
+
+export interface WikiMergeResult {
+  mergedMarkdown: string;
+  changeSummary: string;
+  oneLineSummary: string;
+  tags: string[];
+  entities: string[];
+  wikilinks: string[];
+  contradictions: WikiMergeContradiction[];
+  providerUsed: string;
+}
+
+export type LintIssueKind =
+  | 'broken_wikilink'
+  | 'orphan_page'
+  | 'unlinked_source'
+  | 'stub_page'
+  | 'similar_titles'
+  | 'similar_tags'
+  | 'contradiction'
+  | 'outdated_claim'
+  | 'merge_suggestion';
+
+export type LintIssueSeverity = 'info' | 'warning' | 'conflict';
+
+export interface WikiLintIssue {
+  id: string;
+  kind: LintIssueKind;
+  severity: LintIssueSeverity;
+  sourceType: 'structural' | 'semantic';
+  title: string;
+  description: string;
+  affectedWikiIds: string[];
+  affectedSourceIds: string[];
+  affectedTitles: string[];
+  missingLinkTitle?: string;
+  suggestedTargetTitle?: string;
+  suggestedActionLabel?: string;
+}
+
+export interface SemanticLintPageInput {
+  id: string;
+  title: string;
+  domainNames: string[];
+  markdown: string;
+}
+
+export interface SemanticLintResponse {
+  issues: WikiLintIssue[];
+  summary: string;
+  providerUsed: string;
+}
+
+export type VaultLogOperation =
+  | 'INGEST'
+  | 'SEEDBED_PROMOTE'
+  | 'WIKI_EDIT'
+  | 'QA_ARCHIVE'
+  | 'LINT_FIX'
+  | 'DELETE'
+  | 'SCHEMA_UPDATE'
+  | 'UNDO';
+
+export interface VaultLogEntry {
+  timestamp: string;
+  operation: VaultLogOperation;
+  summary: string;
+  targets: string[];
+}
+
+export interface VaultPersistLogContext {
+  operation: VaultLogOperation;
+  summary: string;
+  targets: string[];
+  skipLog?: boolean;
+}
+
+export interface VaultUndoFileBackup {
+  fileId: string;
+  name: string;
+  parentId: string;
+  previousContent: string;
+}
+
+export interface VaultUndoSnapshot {
+  id: string;
+  label: string;
+  createdAt: string;
+  kind: 'qa_archive' | 'consolidation' | 'refactor' | 'wiki_edit' | 'ingest' | 'trash';
+  fileBackups: VaultUndoFileBackup[];
+  filesToTrashOnUndo: string[];
+  trashedFilesToRestore: string[];
+  previousIndex: WikiIndex;
+  restoreSelection?: { docType: 'wiki' | 'source'; id: string } | null;
 }
 
 export interface AnalyzeResult {

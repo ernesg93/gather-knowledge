@@ -39,14 +39,15 @@ interface DocSectionLink {
 }
 
 const TOC_ITEMS: DocSectionLink[] = [
-  { id: 'doc-vision', label: '01. Arquitectura y bóveda en Drive' },
+  { id: 'doc-vision', label: '01. Arquitectura, log.md y compatibilidad Obsidian' },
   { id: 'doc-drive', label: '02. Conexión y cambio de bóveda' },
-  { id: 'doc-capture', label: '03. Captura, lotes y listas de YouTube' },
+  { id: 'doc-capture', label: '03. Captura y fusión consciente' },
   { id: 'doc-seedbed', label: '04. Decisión en 3 vías y Semillero' },
-  { id: 'doc-wiki-graph', label: '05. Explorador Wiki y enlaces transversales' },
-  { id: 'doc-qa-notebook', label: '06. Consultor Q&A y puente NotebookLM' },
+  { id: 'doc-wiki-graph', label: '05. Explorador, Salud/Lint y Bitácora' },
+  { id: 'doc-qa-notebook', label: '06. Consultor Q&A (Archivar) y NotebookLM' },
   { id: 'doc-settings', label: '07. Esquema, rigor y perfiles de IA' },
   { id: 'doc-shortcuts', label: '08. Atajos rápidos y privacidad' },
+  { id: 'doc-credits', label: '09. Inspiraciones y créditos (Prior Art)' },
 ];
 
 export function DocumentationView({
@@ -127,12 +128,14 @@ export function DocumentationView({
         </h3>
         <p className="mt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
           No existe una base de datos externa propietaria: todo se almacena como archivos Markdown y
-          Google Docs dentro de la carpeta elegida en tu Google Drive. Si abres esa misma carpeta
-          con Obsidian (vía sincronización de Drive), todas las notas y enlaces{' '}
-          <span className="font-mono-tabular">[[wikilink]]</span> funcionan de forma nativa.
+          Google Docs dentro de la carpeta elegida en tu Google Drive. Los archivos son compatibles
+          en formato con Obsidian (<span className="font-mono-tabular">Markdown + [[wikilinks]] + YAML</span>
+          ): si espejas esa carpeta de Google Drive en tu ordenador (Google Drive for Desktop) o
+          con una app de sincronización en móvil, podrás abrirla como vault en Obsidian (no equivale
+          a Obsidian Sync nativo).
         </p>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div className="min-w-0 border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
             <p className="font-mono-tabular text-xs font-semibold text-slate-900 dark:text-slate-100">
               SCHEMA.md &amp; INDEX.md
@@ -140,6 +143,16 @@ export function DocumentationView({
             <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
               Reglas de clasificación, ámbitos activos, rigor y catálogo compacto de fuentes y
               páginas Wiki para búsquedas rápidas.
+            </p>
+          </div>
+          <div className="min-w-0 border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
+            <p className="font-mono-tabular text-xs font-semibold text-slate-900 dark:text-slate-100">
+              log.md
+            </p>
+            <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+              Bitácora cronológica de ingestas, promociones del Semillero, ediciones en{' '}
+              <span className="font-mono-tabular">/wiki</span>, archivados de Q&amp;A y reparaciones
+              de Lint.
             </p>
           </div>
           <div className="min-w-0 border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950">
@@ -156,8 +169,8 @@ export function DocumentationView({
               wiki/ &amp; notebooks-export/
             </p>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-              Páginas conceptuales acumulativas en Markdown y documentos Google Docs consolidados por
-              ámbito listos para importar en NotebookLM.
+              Páginas conceptuales consolidadas en Markdown y documentos Google Docs exportados
+              manualmente por ámbito hacia NotebookLM.
             </p>
           </div>
         </div>
@@ -269,12 +282,13 @@ export function DocumentationView({
           </li>
           <li>
             <strong className="text-slate-900 dark:text-slate-100">
-              Análisis aislado, barra de progreso y revisión:
+              Análisis aislado, fusión consciente y revisión:
             </strong>{' '}
-            cada fuente en cola se procesa de manera independiente (sin mezclar contextos). Puedes
-            definir un <em>foco general</em> o un <em>foco propio</em> por fila, seguir el progreso
-            en tiempo real y luego revisar las tarjetas una a una o guardar todo de golpe en Drive.
-            Si un enlace falla, la cola continúa con el resto y puedes reintentar solo los fallidos.
+            cada fuente en cola se procesa de manera independiente (sin mezclar contextos). Cuando
+            una captura toca una página que ya existe en <span className="font-mono-tabular">/wiki/</span>,
+            la app lee su contenido previo en Drive, sintetiza la fusión para evitar duplicados,
+            señala posibles contradicciones o matices y te muestra la vista consolidada antes de
+            guardar.
           </li>
         </ul>
       </section>
@@ -377,6 +391,23 @@ export function DocumentationView({
           </p>
           <p>
             <strong className="text-slate-900 dark:text-slate-100">
+              Salud y Lint (auditoría estructural + semántica):
+            </strong>{' '}
+            dentro de <em>Wiki y fuentes</em> tienes una pestaña dedicada para detectar enlaces rotos{' '}
+            <span className="font-mono-tabular">[[wikilink]]</span> (con creación de página puente en
+            1 clic), páginas huérfanas, fuentes sin enlace Wiki y títulos casi duplicados, además de
+            una auditoría semántica bajo demanda con IA para revisar contradicciones entre páginas.
+          </p>
+          <p>
+            <strong className="text-slate-900 dark:text-slate-100">
+              Bitácora cronológica (<span className="font-mono-tabular">log.md</span>):
+            </strong>{' '}
+            cada ingesta, promoción del Semillero, edición en Wiki, archivado de Q&amp;A o
+            reparación de Lint queda registrada en <span className="font-mono-tabular">log.md</span>{' '}
+            con filtros por operación dentro del propio Explorador.
+          </p>
+          <p>
+            <strong className="text-slate-900 dark:text-slate-100">
               Qué es un «Enlace transversal» en el Mapa:
             </strong>{' '}
             es una conexión (mostrada como línea discontinua azul) que une dos conceptos o páginas
@@ -396,7 +427,7 @@ export function DocumentationView({
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
             <MessageSquare className="h-4 w-4 text-blue-700 dark:text-blue-400" />
-            <span>06. Consultor Q&amp;A y Puente NotebookLM</span>
+            <span>06. Consultor Q&amp;A (Archivar en Wiki) y Puente NotebookLM</span>
           </div>
           {onNavigateTab && (
             <div className="flex flex-wrap gap-3">
@@ -418,30 +449,33 @@ export function DocumentationView({
           )}
         </div>
         <h3 className="mt-2 text-lg font-semibold text-slate-950 dark:text-white">
-          Preguntas con citas verificables y exportación directa a Google Docs
+          Cierra el ciclo archivando síntesis de Q&amp;A y exporta manualmente a Google Docs
         </h3>
         <div className="mt-3 grid gap-4 md:grid-cols-2">
           <div className="min-w-0 space-y-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
             <p className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
               <BookOpen className="h-4 w-4 text-blue-700 dark:text-blue-400" />
-              Consultor Q&amp;A en 2 etapas
+              Consultor Q&amp;A en 2 etapas + Archivar en Wiki
             </p>
             <p>
               Primero localiza en el índice los documentos más relevantes (incluyendo saltos por{' '}
               <em>wikilinks</em>), luego descarga desde tu Drive únicamente los textos necesarios y
-              genera una respuesta con citas clicables e insights transversales.
+              genera una respuesta con citas clicables. Con <strong>Archivar en Wiki</strong> puedes
+              guardar esa síntesis como nueva página en <span className="font-mono-tabular">/wiki</span>{' '}
+              o fusionarla conscientemente en una página existente.
             </p>
           </div>
           <div className="min-w-0 space-y-1.5 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
             <p className="flex items-center gap-1.5 font-semibold text-slate-900 dark:text-slate-100">
               <FileSpreadsheet className="h-4 w-4 text-blue-700 dark:text-blue-400" />
-              Puente a NotebookLM
+              Puente a NotebookLM (exportación manual en pausa)
             </p>
             <p>
-              Por cada ámbito puedes generar o actualizar un Google Doc consolidado en{' '}
-              <span className="font-mono-tabular">/notebooks-export/</span> con todas sus páginas
-              Wiki y fichas, o copiar al portapapeles los enlaces y síntesis para pegarlos en
-              NotebookLM (las fuentes del Semillero quedan excluidas hasta ser asignadas).
+              Por cada ámbito puedes generar manualmente un Google Doc en{' '}
+              <span className="font-mono-tabular">/notebooks-export/</span> o copiar enlaces y
+              síntesis al portapapeles para importarlos en NotebookLM (las fuentes del Semillero
+              quedan excluidas). La automatización bidireccional queda en pausa mientras se consolida
+              la Wiki.
             </p>
           </div>
         </div>
@@ -514,6 +548,49 @@ export function DocumentationView({
             </p>
           </div>
         </div>
+      </section>
+
+      {/* 09. Prior Art & Credits */}
+      <section
+        id="doc-credits"
+        className="border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-800 dark:bg-slate-900"
+      >
+        <div className="flex items-center gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <BookOpen className="h-4 w-4 text-blue-700 dark:text-blue-400" />
+          <span>09. Inspiraciones y créditos (Prior Art)</span>
+        </div>
+        <h3 className="mt-2 text-lg font-semibold text-slate-950 dark:text-white">
+          Arquitectura alineada con el patrón LLM Wiki y referentes abiertos
+        </h3>
+        <ul className="mt-3 space-y-2 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
+          <li>
+            <strong className="text-slate-900 dark:text-slate-100">
+              Andrej Karpathy — LLM Wiki:
+            </strong>{' '}
+            separación de tres capas entre fuentes crudas inmutables (<span className="font-mono-tabular">/sources</span>),
+            wiki compilada y mantenida por IA (<span className="font-mono-tabular">/wiki</span>) y
+            esquema/bitácora operativos (<span className="font-mono-tabular">SCHEMA.md</span>,{' '}
+            <span className="font-mono-tabular">INDEX.md</span>,{' '}
+            <span className="font-mono-tabular">log.md</span>), junto con las operaciones de
+            ingesta, consulta y lint.
+          </li>
+          <li>
+            <strong className="text-slate-900 dark:text-slate-100">
+              GD4AI/obsidian-llm-wiki (Apache 2.0) y Astro-Han/karpathy-llm-wiki (MIT):
+            </strong>{' '}
+            referencias prácticas sobre lectura previa antes de fusionar páginas, detección de
+            contradicciones, auditoría estructural (<span className="font-mono-tabular">Lint</span>)
+            y archivo de respuestas Q&amp;A de vuelta en la Wiki.
+          </li>
+          <li>
+            <strong className="text-slate-900 dark:text-slate-100">
+              Obsidian y NotebookLM:
+            </strong>{' '}
+            inspiración para el almacenamiento portátil en Markdown con{' '}
+            <span className="font-mono-tabular">[[wikilinks]]</span> y para el exportador manual de
+            cuadernos por ámbito.
+          </li>
+        </ul>
       </section>
     </div>
   );

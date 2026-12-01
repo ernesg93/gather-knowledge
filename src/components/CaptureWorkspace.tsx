@@ -17,7 +17,12 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { getActiveLLMProfile, getEffectiveLLMProfiles } from '../services/markdownUtils.ts';
+import {
+  getActiveLLMProfile,
+  getEffectiveLLMProfiles,
+  parseApiJson,
+  slugifyText,
+} from '../services/markdownUtils.ts';
 import { classifyYouTubeUrl, type YouTubeUrlClassification } from '../services/youtubeUtils.ts';
 import type {
   AnalysisProfile,
@@ -88,6 +93,7 @@ interface CaptureWorkspaceProps {
   ) => void;
   onRequestSaveReviews: (reviews: PendingReviewItem[]) => void;
   onSelectLlmProfile?: (profileId: string) => void;
+  onRecomputeWikiMerge?: (queueItemId: string, wuSlug: string) => void;
 }
 
 const ACCEPTED_EXTENSIONS = '.pdf,.md,.markdown,.txt,.csv,.json,.docx,.png,.jpg,.jpeg,.webp';
@@ -119,9 +125,20 @@ function extractUrlsFromText(raw: string): ParsedInputSummary {
   const seenPlaylists = new Set<string>();
 
   for (const token of tokens) {
+    let candidate = token;
+    if (
+      !/^https?:\/\//i.test(candidate) &&
+      /^(?:[a-z0-9-]+\.)+[a-z]{2,}(?:[/:?#].*)?$/i.test(candidate) &&
+      !/\.(?:pdf|md|markdown|txt|csv|json|docx?|xlsx?|pptx?|png|jpe?g|webp|gif|svg|mp4|mp3|zip)$/i.test(
+        candidate
+      )
+    ) {
+      candidate = `https://${candidate}`;
+    }
+
     let parsed: URL;
     try {
-      parsed = new URL(token);
+      parsed = new URL(candidate);
       if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
         invalidLines.push(token);
         continue;
@@ -131,7 +148,8 @@ function extractUrlsFromText(raw: string): ParsedInputSummary {
       continue;
     }
 
-    const yt = classifyYouTubeUrl(token);
+    const normalizedToken = parsed.toString();
+    const yt = classifyYouTubeUrl(normalizedToken);
     if (yt.isYouTube) {
       if (yt.kind === 'invalid_youtube') {
         invalidYoutubeEntries.push(yt);
@@ -161,11 +179,11 @@ function extractUrlsFromText(raw: string): ParsedInputSummary {
       }
     }
 
-    if (!seenEnqueuable.has(token.toLowerCase())) {
-      seenEnqueuable.add(token.toLowerCase());
+    if (!seenEnqueuable.has(normalizedToken.toLowerCase())) {
+      seenEnqueuable.add(normalizedToken.toLowerCase());
       enqueuableEntries.push({
         rawUrl: token,
-        canonicalUrl: token,
+        canonicalUrl: normalizedToken,
         youtube: yt,
       });
     }
@@ -255,6 +273,7 @@ export function CaptureWorkspace({
   onRunBatchItems,
   onRequestSaveReviews,
   onSelectLlmProfile,
+  onRecomputeWikiMerge,
 }: CaptureWorkspaceProps) {
   const { llmProfiles } = getEffectiveLLMProfiles(index.schemaConfig);
   const activeLlmProfile = getActiveLLMProfile(index.schemaConfig);
@@ -355,7 +374,10 @@ export function CaptureWorkspace({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: trimmed, mode: 'playlist' }),
       });
-      const data = (await res.json()) as YouTubeMetadataResponse;
+      const data = await parseApiJson<YouTubeMetadataResponse>(
+        res,
+        'No se pudo cargar la lista de reproducción de YouTube.'
+      );
       if (!res.ok || !data.valid || !data.playlist) {
         setPlaylistModal({
           sourceUrl: trimmed,
@@ -447,13 +469,19 @@ export function CaptureWorkspace({
           body: JSON.stringify({ url: targetUrl, mode: 'video_only' }),
           signal: controller.signal,
         });
-        const data = (await res.json()) as YouTubeMetadataResponse;
+        const data = await parseApiJson<YouTubeMetadataResponse>(
+          res,
+          'No se pudo validar este video de YouTube.'
+        );
         if (controller.signal.aborted) return;
         setSingleVideoCheck({
           url: targetUrl,
           loading: false,
           result: data,
-          error: data.valid ? null : data.error || 'No se pudo validar este video de YouTube.',
+          error:
+            res.ok && data.valid
+              ? null
+              : data.error || 'No se pudo validar este video de YouTube.',
         });
       } catch (err) {
         if (controller.signal.aborted) return;
@@ -932,9 +960,8 @@ export function CaptureWorkspace({
             >
               Enlaces de YouTube (videos o playlists), o artículos web (uno o varios, por línea)
             </label>
-            <div className="mt-1.5 flex flex-col gap-3 sm:flex-row sm:items-start">
+            <div className="mt-1.5 flex flex-col gap-3 sm:flex-row sm:items-stretch">
               <div className="relative min-w-0 flex-1">
-                <LinkIcon className="pointer-events-none absolute top-3.5 left-3.5 h-4 w-4 text-slate-400" />
                 <textarea
                   id="batch-urls-input"
                   rows={2}
@@ -953,15 +980,14 @@ export function CaptureWorkspace({
                       enqueueUrls(true);
                     }
                   }}
-                  placeholder={
-                    'https://www.youtube.com/watch?v=...\nhttps://www.youtube.com/playlist?list=...\nhttps://articulo.com/ejemplo'
-                  }
+                  placeholder="https://www.youtube.com/watch?v=... o https://articulo.com/ejemplo"
                   disabled={isRunningBatch}
-                  className="w-full border border-slate-200 bg-white py-2.5 pr-3 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
+                  className="block h-full min-h-[60px] w-full resize-y border border-slate-200 bg-white py-2.5 pr-3 pl-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-700 focus:outline-none dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
                 />
+                <LinkIcon className="pointer-events-none absolute top-3.5 left-3.5 z-10 h-4 w-4 text-slate-400" />
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-stretch sm:shrink-0">
+              <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:justify-center sm:items-stretch sm:shrink-0">
                 {parsedInput.enqueuableEntries.length === 0 &&
                 parsedInput.playlistEntries.length > 0 ? (
                   <button
@@ -973,7 +999,7 @@ export function CaptureWorkspace({
                         parsedInput.playlistEntries[0].rawUrl;
                       void loadPlaylistMetadata(plUrl);
                     }}
-                    className="inline-flex h-11 items-center justify-center gap-2 bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+                    className="inline-flex h-11 items-center justify-center gap-2 bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 whitespace-nowrap shrink-0 dark:disabled:bg-slate-800 dark:disabled:text-slate-400"
                   >
                     <ListVideo className="h-4 w-4" />
                     {playlistModal?.loading ? 'Cargando lista...' : 'Cargar playlist'}
@@ -988,7 +1014,7 @@ export function CaptureWorkspace({
                         isSingleVideoInvalid
                       }
                       onClick={() => enqueueUrls(true)}
-                      className="inline-flex h-11 items-center justify-center gap-2 bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+                      className="inline-flex h-11 items-center justify-center gap-2 bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 whitespace-nowrap shrink-0 dark:disabled:bg-slate-800 dark:disabled:text-slate-400"
                     >
                       <Sparkles className="h-4 w-4" />
                       {isRunningBatch ? 'Analizando...' : 'Analizar enlace'}
@@ -998,7 +1024,7 @@ export function CaptureWorkspace({
                         type="button"
                         disabled={isRunningBatch || isSingleVideoInvalid}
                         onClick={() => enqueueUrls(false)}
-                        className="inline-flex h-9 items-center justify-center gap-1.5 border border-slate-300 bg-white px-3 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        className="inline-flex h-9 items-center justify-center gap-1.5 border border-slate-300 bg-white px-3 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap shrink-0 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                       >
                         <Plus className="h-3.5 w-3.5" />
                         Añadir a la cola
@@ -1014,7 +1040,7 @@ export function CaptureWorkspace({
                       isSingleVideoInvalid
                     }
                     onClick={() => enqueueUrls(false)}
-                    className="inline-flex h-11 items-center justify-center gap-2 border border-blue-700 bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-50 whitespace-nowrap shrink-0"
+                    className="inline-flex h-11 items-center justify-center gap-2 bg-blue-700 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-800 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500 whitespace-nowrap shrink-0 dark:disabled:bg-slate-800 dark:disabled:text-slate-400"
                   >
                     <Plus className="h-4 w-4" />
                     Añadir{' '}
@@ -1026,6 +1052,24 @@ export function CaptureWorkspace({
               </div>
             </div>
           </div>
+
+          {/* Live invalid non-URL feedback when user typed text that is not a valid URL */}
+          {parsedInput.invalidLines.length > 0 &&
+            parsedInput.enqueuableEntries.length === 0 &&
+            parsedInput.playlistEntries.length === 0 &&
+            parsedInput.invalidYoutubeEntries.length === 0 && (
+              <div className="flex items-start gap-2.5 border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <p className="break-words">
+                  No se detectó una URL válida en{' '}
+                  <span className="font-mono-tabular font-medium">
+                    {parsedInput.invalidLines[0]}
+                  </span>
+                  . Pega un enlace web o de YouTube válido (por ejemplo{' '}
+                  <span className="font-mono-tabular">https://...</span>).
+                </p>
+              </div>
+            )}
 
           {/* Live YouTube invalid-link feedback */}
           {parsedInput.invalidYoutubeEntries.length > 0 && (
@@ -2190,27 +2234,129 @@ export function CaptureWorkspace({
 
               <div>
                 <p className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                  Páginas en /wiki que se crearán o enriquecerán ({pendingReview.analysis.wikiUpdates.length})
+                  Páginas en /wiki que se crearán o fusionarán conscientemente (
+                  {pendingReview.analysis.wikiUpdates.length})
                 </p>
                 <div className="mt-2 space-y-3">
-                  {pendingReview.analysis.wikiUpdates.map((wu) => (
-                    <div
-                      key={wu.slug}
-                      className="min-w-0 border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="font-semibold text-slate-900 dark:text-slate-100">
-                          {wu.title}
-                        </span>
-                        <span className="break-all font-mono-tabular text-slate-500 dark:text-slate-400">
-                          {wu.isExisting ? 'Actualizar existente' : 'Nueva página Wiki'} · {wu.slug}.md
-                        </span>
+                  {pendingReview.analysis.wikiUpdates.map((wu) => {
+                    const cleanSlug = slugifyText(wu.slug || wu.title);
+                    const matchedExisting = index.wikiPages.find(
+                      (p) =>
+                        p.slug === cleanSlug || p.title.toLowerCase() === wu.title.toLowerCase()
+                    );
+                    const isExistingMerge = wu.isExisting || Boolean(matchedExisting);
+                    const targetSlug = matchedExisting?.slug ?? cleanSlug;
+
+                    return (
+                      <div
+                        key={wu.slug}
+                        className="min-w-0 border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                          <div className="min-w-0">
+                            <span className="font-semibold text-slate-900 dark:text-slate-100">
+                              {matchedExisting?.title ?? wu.title}
+                            </span>
+                            <span className="ml-2 break-all font-mono-tabular text-slate-500 dark:text-slate-400">
+                              {isExistingMerge
+                                ? 'Fusión consciente sobre página existente'
+                                : 'Nueva página Wiki'}{' '}
+                              · {targetSlug}.md
+                            </span>
+                          </div>
+                          {isExistingMerge && onRecomputeWikiMerge && (
+                            <button
+                              type="button"
+                              disabled={wu.mergeStatus === 'pending' || isSaving}
+                              onClick={() =>
+                                onRecomputeWikiMerge(activeReviewContainer.id, wu.slug)
+                              }
+                              className="inline-flex h-8 shrink-0 items-center gap-1.5 border border-slate-200 bg-white px-2.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 whitespace-nowrap dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+                            >
+                              <RefreshCw
+                                className={`h-3 w-3 shrink-0 ${
+                                  wu.mergeStatus === 'pending' ? 'animate-spin' : ''
+                                }`}
+                              />
+                              <span>Re-sintetizar fusión</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {isExistingMerge && wu.mergeStatus === 'pending' && (
+                          <div className="mt-2.5 flex items-center gap-2 border border-blue-200 bg-blue-50/70 px-3 py-2 text-xs text-blue-800 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-300">
+                            <RefreshCw className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                            <span>
+                              Leyendo página previa en Drive y preparando síntesis consciente...
+                            </span>
+                          </div>
+                        )}
+
+                        {isExistingMerge && wu.mergeError && (
+                          <div className="mt-2.5 flex items-start gap-2 border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-300">
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            <span>
+                              No se pudo previsualizar la fusión ({wu.mergeError}). Se reintentará
+                              al guardar en Drive.
+                            </span>
+                          </div>
+                        )}
+
+                        {isExistingMerge && wu.mergeChangeSummary && (
+                          <p className="mt-2.5 border border-slate-200 bg-white px-3 py-2 text-xs leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300">
+                            <strong className="font-semibold text-slate-900 dark:text-slate-100">
+                              Síntesis de fusión:
+                            </strong>{' '}
+                            {wu.mergeChangeSummary}
+                          </p>
+                        )}
+
+                        {wu.mergeContradictions && wu.mergeContradictions.length > 0 && (
+                          <div className="mt-2.5 space-y-2">
+                            {wu.mergeContradictions.map((c, cIdx) => {
+                              const isConflict = c.severity === 'conflict';
+                              return (
+                                <div
+                                  key={`${wu.slug}-c-${cIdx}`}
+                                  className={`border px-3 py-2.5 text-xs ${
+                                    isConflict
+                                      ? 'border-red-200 bg-red-50/70 text-red-900 dark:border-red-900/60 dark:bg-red-950/20 dark:text-red-200'
+                                      : 'border-amber-200 bg-amber-50/70 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/20 dark:text-amber-200'
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-1.5 font-semibold">
+                                    {isConflict ? (
+                                      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                                    ) : (
+                                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                                    )}
+                                    <span>
+                                      {isConflict ? 'Conflicto detectado' : 'Matiz de criterio'}
+                                    </span>
+                                  </div>
+                                  <p className="mt-1 leading-relaxed">
+                                    <strong>Página previa:</strong> {c.existingClaim}
+                                  </p>
+                                  <p className="mt-0.5 leading-relaxed">
+                                    <strong>Nueva fuente:</strong> {c.incomingClaim}
+                                  </p>
+                                  <p className="mt-0.5 leading-relaxed opacity-90">
+                                    <strong>Criterio de integración:</strong> {c.resolutionNote}
+                                  </p>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        <div className="mt-2.5 text-xs text-slate-600 dark:text-slate-400">
+                          <MarkdownView
+                            markdown={wu.mergedPreviewMarkdown ?? wu.markdownSectionToAppend}
+                          />
+                        </div>
                       </div>
-                      <div className="mt-2 text-xs text-slate-600 dark:text-slate-400">
-                        <MarkdownView markdown={wu.markdownSectionToAppend} />
-                      </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             </div>

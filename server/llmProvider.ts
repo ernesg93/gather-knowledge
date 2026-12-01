@@ -14,9 +14,15 @@ import type {
   QAResponse,
   RawSource,
   SchemaConfig,
+  SemanticLintPageInput,
+  SemanticLintResponse,
   SourceKind,
   StrictnessMode,
   ThreeWayDecision,
+  WikiLintIssue,
+  WikiMergeContradiction,
+  WikiMergeRequest,
+  WikiMergeResult,
 } from '../src/types.ts';
 import { getActiveLLMProfile, normalizeGeminiModelId } from '../src/services/markdownUtils.ts';
 import { classifyYouTubeUrl } from '../src/services/youtubeUtils.ts';
@@ -41,6 +47,11 @@ export interface LLMProvider {
     documents: QADocumentInput[],
     language: 'es' | 'en'
   ): Promise<QAResponse>;
+  mergeWikiPage(req: WikiMergeRequest): Promise<WikiMergeResult>;
+  auditWikiSemantics(
+    pages: SemanticLintPageInput[],
+    language: 'es' | 'en'
+  ): Promise<SemanticLintResponse>;
 }
 
 const STRICTNESS_THRESHOLDS: Record<
@@ -515,6 +526,225 @@ function finalizeAnalyzeResult(
   };
 }
 
+function stripFrontmatter(md: string): string {
+  return md.replace(/^---[\s\S]*?---\n+/, '').trim();
+}
+
+function buildWikiMergePrompt(req: WikiMergeRequest, cleanExistingMarkdown: string): string {
+  return [
+    `PÁGINA WIKI DESTINO: "${req.targetTitle}" (slug: ${req.targetSlug})`,
+    '',
+    'CONTENIDO ACTUAL COMPLETO DE LA PÁGINA EN /wiki:',
+    cleanExistingMarkdown || '(Página vacía)',
+    '',
+    `NUEVA CONTRIBUCIÓN ENTRANTE DESDE: "${req.incomingSourceTitle}"`,
+    `Resumen 1 línea entrante: ${req.incomingOneLineSummary}`,
+    `Etiquetas entrantes: [${req.incomingTags.join(', ')}]`,
+    `Entidades entrantes: [${req.incomingEntities.join(', ')}]`,
+    `Wikilinks entrantes: [${req.incomingWikilinks.map((l) => `[[${l}]]`).join(', ')}]`,
+    '',
+    'SECCIÓN PROPUESTA DE LA NUEVA FUENTE:',
+    req.incomingSectionMarkdown,
+    '',
+    'INSTRUCCIONES DE SÍNTESIS CONSCIENTE:',
+    '1. Lee toda la página actual y fúndela coherentemente con la nueva contribución en un único cuerpo Markdown limpio (SIN bloque frontmatter YAML).',
+    '2. NO dupliques definiciones, listas ni ideas que ya estén cubiertas: amplíalas, matízalas o agrúpalas bajo encabezados claros conservando la atribución a las fuentes previas y la nueva.',
+    '3. Si la nueva fuente contradice, corrige o supera una afirmación previa de la página, actualiza el texto señalando la evolución del criterio y regístrala explícitamente en `contradictions`.',
+    '4. Devuelve `changeSummary` (1-2 frases explicando qué cambió respecto a la versión previa), `oneLineSummary` actualizado, `tags`, `entities` y `wikilinks` consolidados.',
+  ].join('\n');
+}
+
+const WIKI_MERGE_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    mergedMarkdown: { type: Type.STRING },
+    changeSummary: { type: Type.STRING },
+    oneLineSummary: { type: Type.STRING },
+    tags: { type: Type.ARRAY, items: { type: Type.STRING } },
+    entities: { type: Type.ARRAY, items: { type: Type.STRING } },
+    wikilinks: { type: Type.ARRAY, items: { type: Type.STRING } },
+    contradictions: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          existingClaim: { type: Type.STRING },
+          incomingClaim: { type: Type.STRING },
+          resolutionNote: { type: Type.STRING },
+          severity: { type: Type.STRING },
+        },
+        required: ['existingClaim', 'incomingClaim', 'resolutionNote', 'severity'],
+      },
+    },
+  },
+  required: [
+    'mergedMarkdown',
+    'changeSummary',
+    'oneLineSummary',
+    'tags',
+    'entities',
+    'wikilinks',
+    'contradictions',
+  ],
+};
+
+interface RawWikiMergeOutput {
+  mergedMarkdown: string;
+  changeSummary: string;
+  oneLineSummary: string;
+  tags: string[];
+  entities: string[];
+  wikilinks: string[];
+  contradictions?: Array<{
+    existingClaim: string;
+    incomingClaim: string;
+    resolutionNote: string;
+    severity?: string;
+  }>;
+}
+
+function finalizeWikiMergeResult(
+  raw: RawWikiMergeOutput,
+  req: WikiMergeRequest,
+  providerUsed: string
+): WikiMergeResult {
+  const cleanBody = stripFrontmatter(raw.mergedMarkdown || '') || stripFrontmatter(req.existingMarkdown);
+  const contradictions: WikiMergeContradiction[] = (raw.contradictions ?? [])
+    .filter((c) => c.existingClaim?.trim() && c.incomingClaim?.trim())
+    .map((c) => ({
+      existingClaim: c.existingClaim.trim(),
+      incomingClaim: c.incomingClaim.trim(),
+      resolutionNote: (c.resolutionNote || '').trim(),
+      severity: c.severity === 'conflict' ? 'conflict' : 'warning',
+    }));
+
+  return {
+    mergedMarkdown: cleanBody,
+    changeSummary:
+      raw.changeSummary?.trim() || `Contenido integrado desde "${req.incomingSourceTitle}".`,
+    oneLineSummary: raw.oneLineSummary?.trim() || req.incomingOneLineSummary,
+    tags: Array.from(
+      new Set([...req.incomingTags, ...(raw.tags ?? [])].map((t) => t.replace(/^#/, '').trim()).filter(Boolean))
+    ),
+    entities: Array.from(
+      new Set([...req.incomingEntities, ...(raw.entities ?? [])].map((e) => e.trim()).filter(Boolean))
+    ),
+    wikilinks: Array.from(
+      new Set(
+        [...req.incomingWikilinks, ...(raw.wikilinks ?? [])]
+          .map((l) => l.replace(/^\[\[|\]\]$/g, '').trim())
+          .filter(Boolean)
+      )
+    ),
+    contradictions,
+    providerUsed,
+  };
+}
+
+function buildSemanticLintPrompt(pages: SemanticLintPageInput[], langLabel: string): string {
+  const docs = pages
+    .slice(0, 12)
+    .map(
+      (p) =>
+        `=== PAGE [id=${p.id}] "${p.title}" (domains: ${p.domainNames.join(', ') || 'Transversal'}) ===\n${stripFrontmatter(p.markdown).slice(0, 4500)}`
+    )
+    .join('\n\n');
+
+  return [
+    `Language: ${langLabel}`,
+    'Audit these Wiki pages for:',
+    '1. Contradictions between claims inside a page or across pages (`kind: "contradiction"`, `severity: "conflict"`).',
+    '2. Outdated or superseded conclusions (`kind: "outdated_claim"`, `severity: "warning"`).',
+    '3. Overlapping concepts that should be merged (`kind: "merge_suggestion"`, `severity: "info"`).',
+    '',
+    docs,
+  ].join('\n');
+}
+
+const SEMANTIC_LINT_RESPONSE_SCHEMA = {
+  type: Type.OBJECT,
+  properties: {
+    summary: { type: Type.STRING },
+    issues: {
+      type: Type.ARRAY,
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          kind: { type: Type.STRING },
+          severity: { type: Type.STRING },
+          title: { type: Type.STRING },
+          description: { type: Type.STRING },
+          affectedPageIds: { type: Type.ARRAY, items: { type: Type.STRING } },
+          suggestedActionLabel: { type: Type.STRING },
+        },
+        required: ['kind', 'severity', 'title', 'description', 'affectedPageIds'],
+      },
+    },
+  },
+  required: ['summary', 'issues'],
+};
+
+interface RawSemanticLintOutput {
+  summary?: string;
+  issues?: Array<{
+    kind?: string;
+    severity?: string;
+    title?: string;
+    description?: string;
+    affectedPageIds?: string[];
+    suggestedActionLabel?: string;
+  }>;
+}
+
+function finalizeSemanticLintResult(
+  raw: RawSemanticLintOutput,
+  pages: SemanticLintPageInput[],
+  providerUsed: string
+): SemanticLintResponse {
+  const pageMap = new Map(pages.map((p) => [p.id, p]));
+  const issues: WikiLintIssue[] = (raw.issues ?? [])
+    .filter((it) => it.title?.trim() && it.description?.trim())
+    .map((it, idx) => {
+      const validIds = (it.affectedPageIds ?? []).filter((id) => pageMap.has(id));
+      const resolvedIds = validIds.length > 0 ? validIds : [pages[0].id];
+      const kind =
+        it.kind === 'contradiction' || it.kind === 'outdated_claim' || it.kind === 'merge_suggestion'
+          ? it.kind
+          : 'contradiction';
+      const severity =
+        it.severity === 'conflict' || it.severity === 'warning' || it.severity === 'info'
+          ? it.severity
+          : kind === 'contradiction'
+            ? 'conflict'
+            : kind === 'outdated_claim'
+              ? 'warning'
+              : 'info';
+
+      return {
+        id: `sem_${Date.now()}_${idx}`,
+        kind,
+        severity,
+        sourceType: 'semantic',
+        title: it.title!.trim(),
+        description: it.description!.trim(),
+        affectedWikiIds: resolvedIds,
+        affectedSourceIds: [],
+        affectedTitles: resolvedIds.map((id) => pageMap.get(id)?.title ?? id),
+        suggestedActionLabel: it.suggestedActionLabel?.trim() || 'Revisar en editor',
+      };
+    });
+
+  return {
+    issues,
+    summary:
+      raw.summary?.trim() ||
+      (issues.length === 0
+        ? 'No se detectaron contradicciones ni solapamientos críticos en las páginas auditadas.'
+        : `Se detectaron ${issues.length} hallazgo(s) semántico(s) en la auditoría.`),
+    providerUsed,
+  };
+}
+
 class GeminiLLMProvider implements LLMProvider {
   private ai: GoogleGenAI;
   private model: string;
@@ -563,8 +793,29 @@ class GeminiLLMProvider implements LLMProvider {
       lower.includes('high demand') ||
       lower.includes('overloaded') ||
       lower.includes('econnreset') ||
-      lower.includes('etimedout')
+      lower.includes('etimedout') ||
+      lower.includes('tiempo de espera')
     );
+  }
+
+  private async withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      return await Promise.race([
+        promise,
+        new Promise<never>((_resolve, reject) => {
+          timer = setTimeout(() => {
+            reject(
+              new Error(
+                `El modelo ${this.model} excedió el tiempo de espera (${Math.round(timeoutMs / 1000)}s) en ${label}.`
+              )
+            );
+          }, timeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
   }
 
   private async withGeminiRetry<T>(fn: () => Promise<T>): Promise<T> {
@@ -576,6 +827,9 @@ class GeminiLLMProvider implements LLMProvider {
         lastErr = err;
         const message = err instanceof Error ? err.message : String(err);
         if (!this.isTransientCapacityError(message) || attempt === this.maxRetryAttempts) {
+          if (message.toLowerCase().includes('tiempo de espera')) {
+            throw new Error(message);
+          }
           if (this.isTransientCapacityError(message)) {
             throw new Error(
               `El modelo ${this.model} está experimentando alta demanda temporal en Google (503 UNAVAILABLE).`
@@ -583,7 +837,7 @@ class GeminiLLMProvider implements LLMProvider {
           }
           throw err;
         }
-        const delayMs = 1000 * Math.pow(2, attempt - 1);
+        const delayMs = 800 * attempt;
         await new Promise((resolve) => setTimeout(resolve, delayMs));
       }
     }
@@ -638,14 +892,18 @@ class GeminiLLMProvider implements LLMProvider {
         // If direct fetch got very little (e.g. JS-rendered or blocked), use urlContext pass
         if (extractedText.length < 250 && !req.manualTranscript?.trim()) {
           try {
-            const urlResp = await this.ai.models.generateContent({
-              model: this.model,
-              contents: `Extract the full title, author, and comprehensive key content of ${origin} in plain structured text.`,
-              config: {
-                tools: [{ urlContext: {} }],
-                thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-              },
-            });
+            const urlResp = await this.withTimeout(
+              this.ai.models.generateContent({
+                model: this.model,
+                contents: `Extract the full title, author, and comprehensive key content of ${origin} in plain structured text.`,
+                config: {
+                  tools: [{ urlContext: {} }],
+                  thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+                },
+              }),
+              12000,
+              'lectura web'
+            );
             if (urlResp.text) {
               extractedText = urlResp.text.slice(0, 28000);
             }
@@ -694,21 +952,26 @@ class GeminiLLMProvider implements LLMProvider {
     const promptText = buildAnalysisPromptText(req, extractedText, oembedHint);
     parts.push({ text: promptText });
 
+    const analyzeTimeoutMs = wantDeep ? 22000 : 16000;
     const runGenerate = async (withFileData: boolean) => {
       const requestParts = withFileData ? parts : [{ text: promptText }];
       const response = await this.withGeminiRetry(() =>
-        this.ai.models.generateContent({
-          model: this.model,
-          contents: [{ role: 'user', parts: requestParts }],
-          config: {
-            systemInstruction,
-            thinkingConfig: { thinkingLevel },
-            responseMimeType: 'application/json',
-            responseSchema: ANALYZE_RESPONSE_SCHEMA,
-          },
-        })
+        this.withTimeout(
+          this.ai.models.generateContent({
+            model: this.model,
+            contents: [{ role: 'user', parts: requestParts }],
+            config: {
+              systemInstruction,
+              thinkingConfig: { thinkingLevel },
+              responseMimeType: 'application/json',
+              responseSchema: ANALYZE_RESPONSE_SCHEMA,
+            },
+          }),
+          analyzeTimeoutMs,
+          'análisis'
+        )
       );
-      return JSON.parse((response.text ?? '{}').trim()) as RawAnalyzeLLMOutput;
+      return parseJsonSafe<RawAnalyzeLLMOutput>(response.text ?? '{}');
     };
 
     let parsed: RawAnalyzeLLMOutput;
@@ -768,44 +1031,48 @@ class GeminiLLMProvider implements LLMProvider {
     const langLabel = schemaConfig.outputLanguage === 'en' ? 'English' : 'Spanish (Español)';
 
     const response = await this.withGeminiRetry(() =>
-      this.ai.models.generateContent({
-        model: this.model,
-        contents: [
-          `Analiza estas fuentes actualmente en el Semillero y agrupa únicamente aquellas que compartan una temática clara en común (mínimo 2 fuentes por clúster) para proponer nuevos ámbitos. Responde en ${langLabel}.`,
-          `Ámbitos ya existentes (no duplicar): ${existingNames}`,
-          '',
-          'FUENTES EN SEMILLERO:',
-          itemsText,
-        ].join('\n'),
-        config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.ARRAY,
-            items: {
-              type: Type.OBJECT,
-              properties: {
-                proposedDomainName: { type: Type.STRING },
-                description: { type: Type.STRING },
-                keywords: { type: Type.ARRAY, items: { type: Type.STRING } },
-                sourceIds: { type: Type.ARRAY, items: { type: Type.STRING } },
-                rationale: { type: Type.STRING },
+      this.withTimeout(
+        this.ai.models.generateContent({
+          model: this.model,
+          contents: [
+            `Analiza estas fuentes actualmente en el Semillero y agrupa únicamente aquellas que compartan una temática clara en común (mínimo 2 fuentes por clúster) para proponer nuevos ámbitos. Responde en ${langLabel}.`,
+            `Ámbitos ya existentes (no duplicar): ${existingNames}`,
+            '',
+            'FUENTES EN SEMILLERO:',
+            itemsText,
+          ].join('\n'),
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.ARRAY,
+              items: {
+                type: Type.OBJECT,
+                properties: {
+                  proposedDomainName: { type: Type.STRING },
+                  description: { type: Type.STRING },
+                  keywords: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  sourceIds: { type: Type.ARRAY, items: { type: Type.STRING } },
+                  rationale: { type: Type.STRING },
+                },
+                required: [
+                  'proposedDomainName',
+                  'description',
+                  'keywords',
+                  'sourceIds',
+                  'rationale',
+                ],
               },
-              required: [
-                'proposedDomainName',
-                'description',
-                'keywords',
-                'sourceIds',
-                'rationale',
-              ],
             },
           },
-        },
-      })
+        }),
+        18000,
+        'clústeres del Semillero'
+      )
     );
 
     const validIds = new Set(seedbedSources.map((s) => s.id));
-    const parsed = JSON.parse((response.text ?? '[]').trim()) as ClusterProposal[];
+    const parsed = parseJsonSafe<ClusterProposal[]>(response.text ?? '[]');
     return parsed
       .map((c) => ({
         ...c,
@@ -840,52 +1107,135 @@ class GeminiLLMProvider implements LLMProvider {
 
     const langLabel = language === 'en' ? 'English' : 'Spanish (Español)';
     const response = await this.withGeminiRetry(() =>
-      this.ai.models.generateContent({
-        model: this.model,
-        contents: [
-          `Pregunta del usuario: ${question}`,
-          '',
-          'CONTEXTO RECUPERADO POR BM25 DESDE LA WIKI:',
-          docsContext,
-        ].join('\n'),
-        config: {
-          systemInstruction: [
-            `You are Synapse Wiki Q&A Consultant. Answer strictly in ${langLabel} using ONLY the retrieved Wiki & Source documents provided.`,
-            'Cite exact document IDs and titles. Highlight cross-domain connections when documents come from different domains.',
-            'If the retrieved notes do not contain enough evidence, state that explicitly.',
-          ].join(' '),
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              answerMarkdown: { type: Type.STRING },
-              citations: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    id: { type: Type.STRING },
-                    docType: { type: Type.STRING },
-                    title: { type: Type.STRING },
-                    quoteOrSupport: { type: Type.STRING },
+      this.withTimeout(
+        this.ai.models.generateContent({
+          model: this.model,
+          contents: [
+            `Pregunta del usuario: ${question}`,
+            '',
+            'CONTEXTO RECUPERADO POR BM25 DESDE LA WIKI:',
+            docsContext,
+          ].join('\n'),
+          config: {
+            systemInstruction: [
+              `You are Synapse Wiki Q&A Consultant. Answer strictly in ${langLabel} using ONLY the retrieved Wiki & Source documents provided.`,
+              'Cite exact document IDs and titles. Highlight cross-domain connections when documents come from different domains.',
+              'If the retrieved notes do not contain enough evidence, state that explicitly.',
+            ].join(' '),
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                answerMarkdown: { type: Type.STRING },
+                citations: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      id: { type: Type.STRING },
+                      docType: { type: Type.STRING },
+                      title: { type: Type.STRING },
+                      quoteOrSupport: { type: Type.STRING },
+                    },
+                    required: ['id', 'docType', 'title', 'quoteOrSupport'],
                   },
-                  required: ['id', 'docType', 'title', 'quoteOrSupport'],
                 },
+                crossDomainInsights: { type: Type.ARRAY, items: { type: Type.STRING } },
               },
-              crossDomainInsights: { type: Type.ARRAY, items: { type: Type.STRING } },
+              required: ['answerMarkdown', 'citations', 'crossDomainInsights'],
             },
-            required: ['answerMarkdown', 'citations', 'crossDomainInsights'],
           },
-        },
-      })
+        }),
+        18000,
+        'consulta Q&A'
+      )
     );
 
-    const parsed = JSON.parse((response.text ?? '{}').trim()) as Omit<QAResponse, 'providerUsed'>;
+    const parsed = parseJsonSafe<Omit<QAResponse, 'providerUsed'>>(response.text ?? '{}');
     return {
       ...parsed,
       providerUsed: `Gemini (${this.model})`,
     };
+  }
+
+  async mergeWikiPage(req: WikiMergeRequest): Promise<WikiMergeResult> {
+    const langLabel = req.schemaConfig.outputLanguage === 'en' ? 'English' : 'Spanish (Español)';
+    const cleanExisting = stripFrontmatter(req.existingMarkdown).slice(0, 18000);
+    const prompt = buildWikiMergePrompt(req, cleanExisting);
+
+    const response = await this.withGeminiRetry(() =>
+      this.withTimeout(
+        this.ai.models.generateContent({
+          model: this.model,
+          contents: prompt,
+          config: {
+            systemInstruction: [
+              `You are the Conscious Wiki Synthesizer for Synapse Wiki. Write strictly in ${langLabel}.`,
+              'Read the existing Markdown Wiki page in full and integrate the incoming contribution coherently without duplicating identical sections.',
+              'Preserve valid historical context and citations, refine outdated statements if superseded, and explicitly surface any contradictions in the contradictions array.',
+              'Output clean Markdown body WITHOUT YAML frontmatter (the app adds canonical frontmatter separately).',
+            ].join(' '),
+            thinkingConfig: {
+              thinkingLevel:
+                req.schemaConfig.analysisProfile === 'deep'
+                  ? ThinkingLevel.HIGH
+                  : ThinkingLevel.LOW,
+            },
+            responseMimeType: 'application/json',
+            responseSchema: WIKI_MERGE_RESPONSE_SCHEMA,
+          },
+        }),
+        req.schemaConfig.analysisProfile === 'deep' ? 22000 : 16000,
+        'fusión consciente'
+      )
+    );
+
+    const parsed = parseJsonSafe<RawWikiMergeOutput>(response.text ?? '{}');
+    return finalizeWikiMergeResult(parsed, req, `Gemini (${this.model})`);
+  }
+
+  async auditWikiSemantics(
+    pages: SemanticLintPageInput[],
+    language: 'es' | 'en'
+  ): Promise<SemanticLintResponse> {
+    if (pages.length === 0) {
+      return {
+        issues: [],
+        summary:
+          language === 'en'
+            ? 'No Wiki pages provided for semantic audit.'
+            : 'No se seleccionaron páginas Wiki para la auditoría semántica.',
+        providerUsed: `Gemini (${this.model})`,
+      };
+    }
+
+    const langLabel = language === 'en' ? 'English' : 'Spanish (Español)';
+    const prompt = buildSemanticLintPrompt(pages, langLabel);
+
+    const response = await this.withGeminiRetry(() =>
+      this.withTimeout(
+        this.ai.models.generateContent({
+          model: this.model,
+          contents: prompt,
+          config: {
+            systemInstruction: [
+              `You are the Wiki Health & Consistency Auditor (Karpathy Lint) for Synapse Wiki. Respond in ${langLabel}.`,
+              'Inspect the provided Wiki pages for real contradictions between claims, outdated or superseded conclusions, and strongly overlapping pages that could be merged.',
+              'Only report concrete, evidence-backed issues. Do not invent trivial nitpicks.',
+            ].join(' '),
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            responseMimeType: 'application/json',
+            responseSchema: SEMANTIC_LINT_RESPONSE_SCHEMA,
+          },
+        }),
+        18000,
+        'auditoría semántica'
+      )
+    );
+
+    const parsed = parseJsonSafe<RawSemanticLintOutput>(response.text ?? '{}');
+    return finalizeSemanticLintResult(parsed, pages, `Gemini (${this.model})`);
   }
 }
 
@@ -1045,6 +1395,38 @@ class OpenAICompatibleProvider implements LLMProvider {
       `Question: ${question}\n\n${context}`
     );
     return { ...out, providerUsed: this.displayLabel };
+  }
+
+  async mergeWikiPage(req: WikiMergeRequest): Promise<WikiMergeResult> {
+    const langLabel = req.schemaConfig.outputLanguage === 'en' ? 'English' : 'Spanish';
+    const cleanExisting = stripFrontmatter(req.existingMarkdown).slice(0, 14000);
+    const out = await this.chatJson<RawWikiMergeOutput>(
+      `Synthesize the existing Wiki page with the incoming contribution in ${langLabel} without duplicating sections. Flag contradictions. Output JSON {mergedMarkdown, changeSummary, oneLineSummary, tags, entities, wikilinks, contradictions}. Do NOT include YAML frontmatter in mergedMarkdown.`,
+      buildWikiMergePrompt(req, cleanExisting)
+    );
+    return finalizeWikiMergeResult(out, req, this.displayLabel);
+  }
+
+  async auditWikiSemantics(
+    pages: SemanticLintPageInput[],
+    language: 'es' | 'en'
+  ): Promise<SemanticLintResponse> {
+    if (pages.length === 0) {
+      return {
+        issues: [],
+        summary:
+          language === 'en'
+            ? 'No Wiki pages provided for semantic audit.'
+            : 'No se seleccionaron páginas Wiki para la auditoría semántica.',
+        providerUsed: this.displayLabel,
+      };
+    }
+    const langLabel = language === 'en' ? 'English' : 'Spanish';
+    const out = await this.chatJson<RawSemanticLintOutput>(
+      `Audit these Wiki pages for contradictions, outdated claims, or mergeable duplicates in ${langLabel}. Output JSON {summary, issues: [{kind, severity, title, description, affectedPageIds, suggestedActionLabel}]}.`,
+      buildSemanticLintPrompt(pages, langLabel)
+    );
+    return finalizeSemanticLintResult(out, pages, this.displayLabel);
   }
 }
 
@@ -1223,6 +1605,38 @@ class AnthropicLLMProvider implements LLMProvider {
     );
     return { ...out, providerUsed: this.displayLabel };
   }
+
+  async mergeWikiPage(req: WikiMergeRequest): Promise<WikiMergeResult> {
+    const langLabel = req.schemaConfig.outputLanguage === 'en' ? 'English' : 'Spanish';
+    const cleanExisting = stripFrontmatter(req.existingMarkdown).slice(0, 14000);
+    const out = await this.chatJson<RawWikiMergeOutput>(
+      `Synthesize the existing Wiki page with the incoming contribution in ${langLabel} without duplicating sections. Flag contradictions. Output JSON {mergedMarkdown, changeSummary, oneLineSummary, tags, entities, wikilinks, contradictions}. Do NOT include YAML frontmatter in mergedMarkdown.`,
+      buildWikiMergePrompt(req, cleanExisting)
+    );
+    return finalizeWikiMergeResult(out, req, this.displayLabel);
+  }
+
+  async auditWikiSemantics(
+    pages: SemanticLintPageInput[],
+    language: 'es' | 'en'
+  ): Promise<SemanticLintResponse> {
+    if (pages.length === 0) {
+      return {
+        issues: [],
+        summary:
+          language === 'en'
+            ? 'No Wiki pages provided for semantic audit.'
+            : 'No se seleccionaron páginas Wiki para la auditoría semántica.',
+        providerUsed: this.displayLabel,
+      };
+    }
+    const langLabel = language === 'en' ? 'English' : 'Spanish';
+    const out = await this.chatJson<RawSemanticLintOutput>(
+      `Audit these Wiki pages for contradictions, outdated claims, or mergeable duplicates in ${langLabel}. Output JSON {summary, issues: [{kind, severity, title, description, affectedPageIds, suggestedActionLabel}]}.`,
+      buildSemanticLintPrompt(pages, langLabel)
+    );
+    return finalizeSemanticLintResult(out, pages, this.displayLabel);
+  }
 }
 
 export function createProviderFromEndpointSpec(
@@ -1276,7 +1690,7 @@ export function createProviderFromEndpointSpec(
     geminiKey,
     normalizeGeminiModelId(spec.model),
     spec.effort ?? 'balanced',
-    hasFallbacks ? 2 : 3
+    hasFallbacks ? 1 : 2
   );
 }
 
@@ -1291,7 +1705,7 @@ export async function executeWithProfileFailover<T extends { providerUsed?: stri
     const spec = chain[i];
     const hasRemainingFallbacks = i < chain.length - 1;
     try {
-      const provider = createProviderFromEndpointSpec(spec, hasRemainingFallbacks);
+      const provider = createProviderFromEndpointSpec(spec, chain.length > 1);
       const data = await run(provider);
       const failoverTrace =
         i > 0
@@ -1336,11 +1750,16 @@ export async function testEndpointConnection(
         apiKey,
         httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
       });
-      await ai.models.generateContent({
-        model,
-        contents: 'Reply with OK.',
-        config: { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
-      });
+      await Promise.race([
+        ai.models.generateContent({
+          model,
+          contents: 'Reply with OK.',
+          config: { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } },
+        }),
+        new Promise<never>((_resolve, reject) =>
+          setTimeout(() => reject(new Error(`Tiempo de espera agotado probando ${model} (12s).`)), 12000)
+        ),
+      ]);
       return {
         ok: true,
         provider: 'gemini',

@@ -30,11 +30,20 @@ export function NotebookBridgeView({
     <div className="space-y-6">
       <section className="border border-slate-200 bg-white p-4 sm:p-6 dark:border-slate-800 dark:bg-slate-900">
         <div className="border-b border-slate-200 pb-4 dark:border-slate-800">
-          <h2 className="text-lg font-semibold text-slate-950 dark:text-white">
-            Puente por Categoría hacia NotebookLM
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-lg font-semibold text-slate-950 dark:text-white">
+              Puente a NotebookLM (Exportación manual · en pausa)
+            </h2>
+            <span className="font-mono-tabular text-xs font-medium text-slate-500 dark:text-slate-400">
+              Exportador estático hacia /notebooks-export/
+            </span>
+          </div>
           <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            Cada ámbito genera un Google Doc consolidado en <span className="font-mono-tabular">/notebooks-export/</span> listo para importar en NotebookLM con dos clics, además de enlaces copiables. Las fuentes del Semillero permanecen excluidas hasta ser asignadas.
+            Esta vista funciona como exportador manual mientras la hoja de ruta prioriza la
+            consolidación de tu Wiki. Genera o actualiza un Google Doc por ámbito en{' '}
+            <span className="font-mono-tabular">/notebooks-export/</span> para importarlo manualmente
+            en NotebookLM (o copia enlaces y síntesis al portapapeles). Las fuentes del Semillero
+            permanecen excluidas hasta ser asignadas.
           </p>
         </div>
 
@@ -60,7 +69,7 @@ export function NotebookBridgeView({
                     <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
                       <div className="min-w-0 flex-1">
                         <p className="break-words text-xs font-medium text-slate-500 dark:text-slate-400">
-                          Cuaderno destino: {domain.notebookName}
+                          Cuaderno sugerido: {domain.notebookName}
                         </p>
                         <h3 className="mt-0.5 break-words text-base font-semibold text-slate-950 dark:text-white">
                           {domain.name}
@@ -77,7 +86,7 @@ export function NotebookBridgeView({
 
                     {domain.notebookDocUpdatedAt && (
                       <p className="mt-2 font-mono-tabular text-[11px] text-slate-500 dark:text-slate-400">
-                        Última sincronización Google Doc: {domain.notebookDocUpdatedAt.slice(0, 16).replace('T', ' ')}
+                        Última exportación a Google Doc: {domain.notebookDocUpdatedAt.slice(0, 16).replace('T', ' ')}
                       </p>
                     )}
 

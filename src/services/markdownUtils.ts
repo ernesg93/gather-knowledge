@@ -5,6 +5,9 @@ import type {
   ModelEndpointSpec,
   RawSource,
   SchemaConfig,
+  VaultLogEntry,
+  VaultLogOperation,
+  VaultPersistLogContext,
   WikiIndex,
   WikiPage,
 } from '../types.ts';
@@ -234,8 +237,9 @@ export function renderSchemaMarkdown(config: SchemaConfig): string {
     '',
     '## Convenciones de Compilación',
     '- Las fuentes originales en `/sources` son inmutables.',
-    '- Las páginas conceptuales en `/wiki` enlazan entre ámbitos usando `[[Nombre del Concepto]]`.',
+    '- Las páginas conceptuales en `/wiki` se sintetizan sobre su estado previo y enlazan entre ámbitos usando `[[Nombre del Concepto]]`.',
     '- Las fuentes dudosas o exploratorias se incuban en `/sources/semillero` antes de promoverse a un cuaderno.',
+    '- La bitácora cronológica de operaciones se registra en `log.md`.',
   ].join('\n');
 }
 
@@ -263,10 +267,15 @@ export function renderIndexMarkdown(index: WikiIndex): string {
   const wikiLines =
     index.wikiPages.length > 0
       ? index.wikiPages
-          .map(
-            (w) =>
-              `- [[${w.title}]] (${w.domainNames.join(', ') || 'Transversal'}) — ${w.oneLineSummary}`
-          )
+          .map((w) => {
+            const flagLabel =
+              w.auditFlags && w.auditFlags.length > 0
+                ? ` [${w.auditFlags
+                    .map((f) => (f === 'stub' ? 'stub' : 'consolidar'))
+                    .join(' · ')}]`
+                : '';
+            return `- [[${w.title}]] (${w.domainNames.join(', ') || 'Transversal'})${flagLabel} — ${w.oneLineSummary}`;
+          })
           .join('\n')
       : '- Aún no hay páginas compiladas en `/wiki`.';
 
@@ -386,6 +395,229 @@ export function buildMergedWikiPageMarkdown(
     .join('\n');
 }
 
+export function renderConsciousMergedWikiPageMarkdown(
+  mergedBodyMarkdown: string,
+  title: string,
+  domainNames: string[],
+  tags: string[],
+  includeFrontmatter: boolean
+): string {
+  const cleanBody = mergedBodyMarkdown.replace(/^---[\s\S]*?---\n+/, '').trim();
+  if (!includeFrontmatter) return `${cleanBody}\n`;
+
+  const fmHeader = [
+    '---',
+    `title: "${title.replace(/"/g, '\\"')}"`,
+    `domains: [${domainNames.map((d) => `"${d.replace(/"/g, '')}"`).join(', ')}]`,
+    `tags: [${tags.map((t) => `"${t.replace(/"/g, '')}"`).join(', ')}]`,
+    `updated_at: ${new Date().toISOString()}`,
+    '---',
+    '',
+  ].join('\n');
+
+  return `${fmHeader}${cleanBody}\n`;
+}
+
+export function renderNewWikiStubMarkdown(
+  title: string,
+  domainNames: string[],
+  referencingTitles: string[],
+  includeFrontmatter: boolean
+): string {
+  const fmHeader = includeFrontmatter
+    ? [
+        '---',
+        `title: "${title.replace(/"/g, '\\"')}"`,
+        `domains: [${domainNames.map((d) => `"${d.replace(/"/g, '')}"`).join(', ')}]`,
+        `tags: ["pendiente-desarrollo"]`,
+        `updated_at: ${new Date().toISOString()}`,
+        '---',
+        '',
+      ].join('\n')
+    : '';
+
+  const refsBlock =
+    referencingTitles.length > 0
+      ? `\n## Mencionado en\n${referencingTitles.map((t) => `- [[${t}]]`).join('\n')}`
+      : '';
+
+  return [
+    `${fmHeader}# ${title}`,
+    '',
+    `> Página puente creada desde Salud y Lint para resolver enlaces existentes.`,
+    '',
+    `## Síntesis`,
+    `Concepto pendiente de ampliar al capturar o consolidar nuevas fuentes relacionadas.`,
+    refsBlock,
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+const LOG_HEADER = [
+  '# log.md — Bitácora Cronológica de la Bóveda',
+  '',
+  'Registro cronológico de ingestas, promociones del Semillero, consolidaciones en `/wiki`, archivados de Q&A y reparaciones de Lint.',
+  '',
+].join('\n');
+
+export function createInitialVaultLogMarkdown(): string {
+  return LOG_HEADER;
+}
+
+export function appendVaultLogMarkdown(
+  existingLogMarkdown: string | null,
+  entry: VaultLogEntry
+): string {
+  const base = existingLogMarkdown?.trim() ? existingLogMarkdown.trimEnd() : LOG_HEADER.trimEnd();
+  const stamp = entry.timestamp.slice(0, 16).replace('T', ' ');
+  const targetsPart =
+    entry.targets.length > 0 ? ` — ${entry.targets.map((t) => `\`${t}\``).join(', ')}` : '';
+  const line = `- **${stamp}** · \`${entry.operation}\` · ${entry.summary}${targetsPart}`;
+  return `${base}\n${line}\n`;
+}
+
+const VALID_LOG_OPS = new Set<VaultLogOperation>([
+  'INGEST',
+  'SEEDBED_PROMOTE',
+  'WIKI_EDIT',
+  'QA_ARCHIVE',
+  'LINT_FIX',
+  'DELETE',
+  'SCHEMA_UPDATE',
+  'UNDO',
+]);
+
+export function inferVaultLogEntryFromDiff(
+  prevIndex: WikiIndex | null,
+  nextIndex: WikiIndex,
+  explicitContext?: VaultPersistLogContext
+): VaultLogEntry | null {
+  if (explicitContext?.skipLog) {
+    return null;
+  }
+
+  const timestamp = new Date().toISOString();
+  if (explicitContext) {
+    return {
+      timestamp,
+      operation: explicitContext.operation,
+      summary: explicitContext.summary,
+      targets: explicitContext.targets,
+    };
+  }
+
+  if (!prevIndex) {
+    return {
+      timestamp,
+      operation: 'SCHEMA_UPDATE',
+      summary: `Índice de bóveda actualizado (${nextIndex.wikiPages.length} páginas Wiki · ${nextIndex.sources.length} fuentes)`,
+      targets: ['index.json', 'INDEX.md'],
+    };
+  }
+
+  const prevPageMap = new Map(prevIndex.wikiPages.map((p) => [p.id, p]));
+  const nextPageMap = new Map(nextIndex.wikiPages.map((p) => [p.id, p]));
+  const addedPages = nextIndex.wikiPages.filter((p) => !prevPageMap.has(p.id));
+  const removedPages = prevIndex.wikiPages.filter((p) => !nextPageMap.has(p.id));
+  const updatedPages = nextIndex.wikiPages.filter((p) => {
+    const prev = prevPageMap.get(p.id);
+    return prev && (prev.updatedAt !== p.updatedAt || prev.modifiedTime !== p.modifiedTime);
+  });
+
+  const prevSourceIds = new Set(prevIndex.sources.map((s) => s.id));
+  const nextSourceIds = new Set(nextIndex.sources.map((s) => s.id));
+  const addedSources = nextIndex.sources.filter((s) => !prevSourceIds.has(s.id));
+  const removedSources = prevIndex.sources.filter((s) => !nextSourceIds.has(s.id));
+
+  if (addedSources.length > 0) {
+    const targets = [
+      ...addedSources.slice(0, 3).map((s) => s.title),
+      ...addedPages.slice(0, 3).map((p) => p.filePath),
+      ...updatedPages.slice(0, 3).map((p) => p.filePath),
+    ];
+    return {
+      timestamp,
+      operation: 'INGEST',
+      summary:
+        addedSources.length === 1
+          ? `Escritura automática: ingesta de «${addedSources[0].title}»`
+          : `Escritura automática: ingesta en lote de ${addedSources.length} fuentes`,
+      targets: Array.from(new Set(targets)),
+    };
+  }
+
+  if (removedPages.length > 0 && updatedPages.length > 0) {
+    return {
+      timestamp,
+      operation: 'LINT_FIX',
+      summary: `Fusión automática: «${updatedPages[0].title}» consolidó ${removedPages.length} página(s)`,
+      targets: [updatedPages[0].filePath, ...removedPages.slice(0, 4).map((p) => p.filePath)],
+    };
+  }
+
+  if (removedPages.length > 0 || removedSources.length > 0) {
+    return {
+      timestamp,
+      operation: 'DELETE',
+      summary: `Elemento(s) movido(s) a la Papelera de Drive`,
+      targets: [
+        ...removedPages.map((p) => p.title),
+        ...removedSources.map((s) => s.title),
+      ].slice(0, 5),
+    };
+  }
+
+  if (addedPages.length > 0 || updatedPages.length > 0) {
+    const touched = [...addedPages, ...updatedPages];
+    return {
+      timestamp,
+      operation: 'WIKI_EDIT',
+      summary:
+        touched.length === 1
+          ? `Actualización en «${touched[0].title}»`
+          : `Actualización en ${touched.length} páginas Wiki`,
+      targets: touched.slice(0, 5).map((p) => p.filePath),
+    };
+  }
+
+  return {
+    timestamp,
+    operation: 'SCHEMA_UPDATE',
+    summary: `Actualización de metadatos y esquema de bóveda`,
+    targets: ['index.json', 'INDEX.md'],
+  };
+}
+
+export function parseVaultLogEntries(logMarkdown: string): VaultLogEntry[] {
+  const entries: VaultLogEntry[] = [];
+  const lines = logMarkdown.split('\n');
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    const match = line.match(
+      /^-\s+\*\*([^*]+)\*\*\s+·\s+`([A-Z_]+)`\s+·\s+(.+)$/
+    );
+    if (!match) continue;
+    const timestamp = match[1].trim();
+    const opRaw = match[2].trim() as VaultLogOperation;
+    const operation: VaultLogOperation = VALID_LOG_OPS.has(opRaw) ? opRaw : 'WIKI_EDIT';
+    const rest = match[3].trim();
+    const dashIdx = rest.lastIndexOf(' — ');
+    let summary = rest;
+    let targets: string[] = [];
+    if (dashIdx > 0) {
+      summary = rest.slice(0, dashIdx).trim();
+      const targetStr = rest.slice(dashIdx + 3).trim();
+      targets = targetStr
+        .split(',')
+        .map((t) => t.trim().replace(/^`|`$/g, ''))
+        .filter(Boolean);
+    }
+    entries.push({ timestamp, operation, summary, targets });
+  }
+  return entries.reverse();
+}
+
 export function computeBacklinksForPage(
   targetTitle: string,
   index: WikiIndex
@@ -469,6 +701,98 @@ export function renderNotebookCategoryHtml(
 </html>`;
 }
 
+export async function parseApiJson<T>(res: Response, fallbackMessage: string): Promise<T> {
+  const rawText = await res.text();
+  const contentType = res.headers.get('content-type') || '';
+  const trimmed = rawText.trim();
+
+  if (!trimmed) {
+    if (!res.ok) {
+      throw new Error(`${fallbackMessage} (HTTP ${res.status}).`);
+    }
+    return {} as T;
+  }
+
+  const looksLikeHtml =
+    contentType.includes('text/html') || /^<(?:!doctype|html)/i.test(trimmed);
+
+  if (looksLikeHtml) {
+    const titleMatch = trimmed.match(/<title[^>]*>([^<]+)<\/title>/i);
+    const htmlTitle = titleMatch?.[1]?.replace(/\s+/g, ' ').trim();
+    const redirectNote = res.redirected ? ' · redirigido por sesión/proxy' : '';
+
+    if (res.status === 504 || res.status === 408) {
+      throw new Error(
+        `El servidor tardó demasiado en responder (HTTP ${res.status}). Reintenta en unos segundos o usa «Análisis rápido» / transcripción manual.`
+      );
+    }
+    if (res.status === 502 || res.status === 503) {
+      throw new Error(
+        `El servicio no está disponible temporalmente (HTTP ${res.status}). Vuelve a intentarlo en unos segundos.`
+      );
+    }
+    if (res.redirected || (htmlTitle && /sign in|iniciar sesi[oó]n|google accounts/i.test(htmlTitle))) {
+      throw new Error(
+        `La sesión del proxy de vista previa redirigió la petición (${htmlTitle || 'autenticación'} · HTTP ${res.status}). Recarga la página e intenta de nuevo.`
+      );
+    }
+    if (htmlTitle && /starting server/i.test(htmlTitle)) {
+      throw new Error(
+        `El servidor de vista previa está iniciando o reiniciándose («${htmlTitle}»). Espera unos segundos y vuelve a intentarlo.`
+      );
+    }
+    const detail = htmlTitle ? `«${htmlTitle}» · HTTP ${res.status}${redirectNote}` : `HTTP ${res.status}${redirectNote}`;
+    throw new Error(
+      `${fallbackMessage} (el servidor devolvió HTML en lugar de JSON · ${detail}).`
+    );
+  }
+
+  try {
+    return JSON.parse(trimmed) as T;
+  } catch {
+    throw new Error(
+      res.ok
+        ? `${fallbackMessage} (respuesta JSON inválida del servidor).`
+        : `${fallbackMessage} (HTTP ${res.status}): ${trimmed.slice(0, 180)}`
+    );
+  }
+}
+
+export async function fetchApiJsonWithRetry<T>(
+  url: string,
+  init: RequestInit,
+  fallbackMessage: string
+): Promise<{ res: Response; data: T }> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const res = await fetch(url, {
+      ...init,
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/json',
+        ...(init.headers ?? {}),
+      },
+    });
+    try {
+      const data = await parseApiJson<T>(res, fallbackMessage);
+      return { res, data };
+    } catch (err) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : '';
+      const isTransientHtmlOrGateway =
+        attempt === 0 &&
+        (msg.includes('devolvió HTML') ||
+          msg.includes('HTTP 502') ||
+          msg.includes('HTTP 503'));
+      if (!isTransientHtmlOrGateway) {
+        throw err;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(fallbackMessage);
+}
+
 export function formatSourceBundleForNotebookLM(
   domain: DomainCategory,
   sources: RawSource[]
@@ -543,3 +867,35 @@ export function buildSourceFromAnalyzeResult(
     attachmentFileName: params.attachmentFileName,
   };
 }
+
+export function stripYamlFrontmatter(markdown: string): string {
+  return markdown.replace(/^---[\s\S]*?---\r?\n+/, '').trim();
+}
+
+export function rewriteWikilinksInMarkdown(
+  markdown: string,
+  oldTitles: string[],
+  newTitle: string
+): { updated: string; changed: boolean } {
+  const normalizedOlds = new Set(
+    oldTitles
+      .map((t) => t.replace(/^\[\[|\]\]$/g, '').trim().toLowerCase())
+      .filter((t) => t && t !== newTitle.trim().toLowerCase())
+  );
+  if (normalizedOlds.size === 0) {
+    return { updated: markdown, changed: false };
+  }
+
+  let changed = false;
+  const updated = markdown.replace(/\[\[([^\]]+)\]\]/g, (full, inner: string) => {
+    const clean = inner.trim();
+    if (normalizedOlds.has(clean.toLowerCase())) {
+      changed = true;
+      return `[[${newTitle.trim()}]]`;
+    }
+    return full;
+  });
+
+  return { updated, changed };
+}
+

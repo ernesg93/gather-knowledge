@@ -1,6 +1,14 @@
-import type { RecentVaultEntry, SchemaConfig, WikiIndex, WorkspaceRef } from '../types.ts';
+import type {
+  RecentVaultEntry,
+  SchemaConfig,
+  VaultLogEntry,
+  WikiIndex,
+  WorkspaceRef,
+} from '../types.ts';
 import {
+  appendVaultLogMarkdown,
   createDefaultSchemaConfig,
+  createInitialVaultLogMarkdown,
   getEffectiveLLMPreferences,
   getEffectiveLLMProfiles,
   renderIndexMarkdown,
@@ -281,9 +289,62 @@ export async function upsertCategoryGoogleDoc(
   return (await res.json()) as DriveFileMeta;
 }
 
-export async function deleteDriveFile(accessToken: string, fileId: string): Promise<void> {
-  await driveFetch(`${DRIVE_API}/files/${fileId}`, accessToken, { method: 'DELETE' });
+export async function trashDriveFile(accessToken: string, fileId: string): Promise<void> {
+  await driveFetch(`${DRIVE_API}/files/${fileId}`, accessToken, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ trashed: true }),
+  });
   contentCache.delete(fileId);
+}
+
+export async function restoreDriveFile(accessToken: string, fileId: string): Promise<void> {
+  await driveFetch(`${DRIVE_API}/files/${fileId}`, accessToken, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ trashed: false }),
+  });
+  contentCache.delete(fileId);
+}
+
+/** Backwards-compatible alias that safely moves files to Google Drive Trash instead of permanently deleting them. */
+export async function deleteDriveFile(accessToken: string, fileId: string): Promise<void> {
+  await trashDriveFile(accessToken, fileId);
+}
+
+export async function readVaultLogFromDrive(
+  accessToken: string,
+  rootFolderId: string
+): Promise<{ fileId: string; content: string; modifiedTime?: string }> {
+  const existing = await findChildByName(accessToken, rootFolderId, 'log.md');
+  if (!existing) {
+    const initial = createInitialVaultLogMarkdown();
+    const created = await upsertDriveTextFile(accessToken, {
+      name: 'log.md',
+      parentId: rootFolderId,
+      content: initial,
+    });
+    return { fileId: created.id, content: initial, modifiedTime: created.modifiedTime };
+  }
+  const res = await driveFetch(`${DRIVE_API}/files/${existing.id}?alt=media`, accessToken);
+  const content = await res.text();
+  return { fileId: existing.id, content, modifiedTime: existing.modifiedTime };
+}
+
+export async function appendVaultLogToDrive(
+  accessToken: string,
+  rootFolderId: string,
+  entry: VaultLogEntry
+): Promise<string> {
+  const current = await readVaultLogFromDrive(accessToken, rootFolderId);
+  const nextContent = appendVaultLogMarkdown(current.content, entry);
+  await upsertDriveTextFile(accessToken, {
+    fileId: current.fileId,
+    name: 'log.md',
+    parentId: rootFolderId,
+    content: nextContent,
+  });
+  return nextContent;
 }
 
 export interface DirectoryInspectionResult {
