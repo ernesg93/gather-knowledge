@@ -25,7 +25,9 @@ La generación requiere acceso a Drive; no resuelve la captura sin conexión ni 
 
 Se realizó una prueba desde la computadora con una cuenta de Google y una carpeta de prueba separada. La página temporal obtuvo un ID pregenerado, creó una ficha Markdown y comprobó por lectura que coincidían el ID, nombre, tipo, carpeta y contenido. Una segunda creación con el mismo ID devolvió **HTTP 409 Conflict**. La ficha quedó en Drive; no se eliminó automáticamente.
 
-Este resultado confirma ese recorrido con la cuenta y configuración usadas, no una garantía general. No se simuló una respuesta perdida ni se probó captura desde Android, acceso entre dispositivos, concurrencia u operación offline. Durante el inicio de sesión y la selección de carpeta el navegador mostró avisos de políticas de ventana; no impidieron completar esta prueba.
+Se realizó una segunda prueba con una ficha nueva en la misma carpeta: tras recibir un estado HTTP exitoso de creación, la página descartó el cuerpo de la respuesta y recuperó la ficha mediante el ID pregenerado. La verificación de ID, nombre, tipo, carpeta y contenido coincidió; una repetición de la creación devolvió **HTTP 409 Conflict**. La segunda ficha también quedó en Drive.
+
+Estos resultados confirman únicamente los recorridos con la cuenta y configuración usadas, no una garantía general. La simulación descartó el cuerpo después de conocer el estado exitoso: no reprodujo una desconexión real ni la pérdida del estado HTTP. No se probó la recuperación tras cerrar la página, captura desde Android, acceso entre dispositivos, concurrencia ni operación offline. Durante el inicio de sesión y la selección de carpeta el navegador mostró avisos de políticas de ventana; no impidieron completar la primera prueba.
 
 ## Estados visibles
 
