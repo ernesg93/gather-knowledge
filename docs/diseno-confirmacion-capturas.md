@@ -13,6 +13,14 @@ Cada captura debe tener una identidad estable antes del primer intento de guarda
 - El identificador debe permitir buscar o reconocer el registro correspondiente en Drive. El formato concreto y la forma de consulta deben validarse con la API y permisos reales; un nombre de archivo por sí solo no garantiza unicidad en Drive.
 - Una repetición debida a un resultado incierto debe intentar reconocer la misma captura, no generar otra identidad. No se promete prevención absoluta de duplicados hasta verificar el mecanismo y sus condiciones de concurrencia.
 
+## Opción investigada: ID pregenerado de Drive
+
+La [documentación de Google Drive](https://developers.google.com/workspace/drive/api/guides/create-file) permite solicitar un ID con [`files.generateIds`](https://developers.google.com/workspace/drive/api/reference/rest/v3/files/generateIds) antes de crear un archivo y utilizarlo en la creación. Si el archivo se creó, una repetición con ese mismo ID devuelve `409 Conflict` en lugar de crear otro archivo con ese ID. Es una opción para investigar, no una garantía ya implementada o probada en esta aplicación.
+
+Para una captura con conexión, se propone conservar el ID pregenerado junto con los datos pendientes antes de crear una ficha Markdown. Si la respuesta se pierde, se debe comprobar por ese ID que el archivo corresponde a la captura, su contenido y la bóveda esperada; un `409` por sí solo no confirma esos datos. Si no se puede comprobar, el resultado sigue siendo incierto. Un nuevo acto intencional de captura debe tener otra identidad, aunque repita la URL.
+
+La generación requiere acceso a Drive; no resuelve la captura sin conexión ni la pérdida de datos locales pendientes. El método documenta `drive.file` entre sus permisos admitidos, pero deben comprobarse los permisos y la configuración reales. Hay restricciones para archivos nativos de Google Workspace y conversiones. También quedan por probar el tipo de ficha elegido, el acceso desde ambos dispositivos y los efectos de operaciones simultáneas o ediciones posteriores.
+
 ## Estados visibles
 
 | Estado | Significado para la persona |
