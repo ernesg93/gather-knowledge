@@ -27,7 +27,9 @@ Se realizó una prueba desde la computadora con una cuenta de Google y una carpe
 
 Se realizó una segunda prueba con una ficha nueva en la misma carpeta: tras recibir un estado HTTP exitoso de creación, la página descartó el cuerpo de la respuesta y recuperó la ficha mediante el ID pregenerado. La verificación de ID, nombre, tipo, carpeta y contenido coincidió; una repetición de la creación devolvió **HTTP 409 Conflict**. La segunda ficha también quedó en Drive.
 
-Estos resultados confirman únicamente los recorridos con la cuenta y configuración usadas, no una garantía general. La simulación descartó el cuerpo después de conocer el estado exitoso: no reprodujo una desconexión real ni la pérdida del estado HTTP. No se probó la recuperación tras cerrar la página, captura desde Android, acceso entre dispositivos, concurrencia ni operación offline. Durante el inicio de sesión y la selección de carpeta el navegador mostró avisos de políticas de ventana; no impidieron completar la primera prueba.
+En una tercera prueba se guardó un pendiente ficticio en el navegador y se recuperó después de recargar. Tras volver a iniciar sesión y elegir la misma carpeta, se creó una ficha nueva con un ID pregenerado conservado localmente; después de descartar el cuerpo de la respuesta exitosa, se recargó de nuevo, se inició sesión, se eligió la misma carpeta y se verificaron por ID el nombre, tipo, carpeta y contenido. Tanto el pendiente local como la ficha quedaron conservados; no se guardó el token en el pendiente.
+
+Estos resultados confirman únicamente los recorridos con la cuenta, navegador y configuración usados, no una garantía general. La simulación descartó el cuerpo después de conocer el estado exitoso: no reprodujo una desconexión real ni la pérdida del estado HTTP. No se probó eliminación de datos del navegador, captura desde Android, acceso entre dispositivos, concurrencia ni operación offline. Durante el inicio de sesión y la selección de carpeta el navegador mostró avisos de políticas de ventana; no impidieron completar la primera prueba.
 
 ## Estados visibles
 
