@@ -21,6 +21,12 @@ Para una captura con conexión, se propone conservar el ID pregenerado junto con
 
 La generación requiere acceso a Drive; no resuelve la captura sin conexión ni la pérdida de datos locales pendientes. El método documenta `drive.file` entre sus permisos admitidos, pero deben comprobarse los permisos y la configuración reales. Hay restricciones para archivos nativos de Google Workspace y conversiones. También quedan por probar el tipo de ficha elegido, el acceso desde ambos dispositivos y los efectos de operaciones simultáneas o ediciones posteriores.
 
+## Resultado de la prueba manual
+
+Se realizó una prueba desde la computadora con una cuenta de Google y una carpeta de prueba separada. La página temporal obtuvo un ID pregenerado, creó una ficha Markdown y comprobó por lectura que coincidían el ID, nombre, tipo, carpeta y contenido. Una segunda creación con el mismo ID devolvió **HTTP 409 Conflict**. La ficha quedó en Drive; no se eliminó automáticamente.
+
+Este resultado confirma ese recorrido con la cuenta y configuración usadas, no una garantía general. No se simuló una respuesta perdida ni se probó captura desde Android, acceso entre dispositivos, concurrencia u operación offline. Durante el inicio de sesión y la selección de carpeta el navegador mostró avisos de políticas de ventana; no impidieron completar esta prueba.
+
 ## Estados visibles
 
 | Estado | Significado para la persona |

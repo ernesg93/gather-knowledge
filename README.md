@@ -115,6 +115,8 @@ npm run build      # Build de producción del cliente (Vite)
 npm run lint       # Chequeo de tipos (tsc --noEmit)
 ```
 
+Por defecto, el servidor HTTP escucha en todas las interfaces (`0.0.0.0`). Para limitar el servidor y el WebSocket de Vite a la computadora local, usa `HOST=127.0.0.1 npm run dev`. La variable `PORT` permite cambiar el puerto.
+
 ## Inspiraciones y créditos (Prior Art)
 
 - **Andrej Karpathy — LLM Wiki**: arquitectura de tres capas (`/sources`, `/wiki`, `SCHEMA.md` / `INDEX.md` / `log.md`) y ciclo operativo de ingesta, consulta y lint.
