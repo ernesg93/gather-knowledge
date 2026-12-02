@@ -29,7 +29,9 @@ Se realizó una segunda prueba con una ficha nueva en la misma carpeta: tras rec
 
 En una tercera prueba se guardó un pendiente ficticio en el navegador y se recuperó después de recargar. Tras volver a iniciar sesión y elegir la misma carpeta, se creó una ficha nueva con un ID pregenerado conservado localmente; después de descartar el cuerpo de la respuesta exitosa, se recargó de nuevo, se inició sesión, se eligió la misma carpeta y se verificaron por ID el nombre, tipo, carpeta y contenido. Tanto el pendiente local como la ficha quedaron conservados; no se guardó el token en el pendiente.
 
-Estos resultados confirman únicamente los recorridos con la cuenta, navegador y configuración usados, no una garantía general. La simulación descartó el cuerpo después de conocer el estado exitoso: no reprodujo una desconexión real ni la pérdida del estado HTTP. No se probó eliminación de datos del navegador, captura desde Android, acceso entre dispositivos, concurrencia ni operación offline. Durante el inicio de sesión y la selección de carpeta el navegador mostró avisos de políticas de ventana; no impidieron completar la primera prueba.
+La persona usuaria también localizó las tres fichas de prueba en Google Drive desde Android y pudo leer sus contenidos. Esto comprueba su acceso mediante Google Drive en ese teléfono, no el acceso a la bandeja desde Synapse Wiki ni la sincronización offline.
+
+Estos resultados confirman únicamente los recorridos con la cuenta, navegador y configuración usados, no una garantía general. La simulación descartó el cuerpo después de conocer el estado exitoso: no reprodujo una desconexión real ni la pérdida del estado HTTP. No se probó eliminación de datos del navegador, captura desde Android, acceso entre dispositivos desde Synapse Wiki, concurrencia ni operación offline. Durante el inicio de sesión y la selección de carpeta el navegador mostró avisos de políticas de ventana; no impidieron completar la primera prueba.
 
 ## Estados visibles
 
