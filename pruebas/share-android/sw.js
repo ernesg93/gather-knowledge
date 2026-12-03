@@ -15,13 +15,24 @@ self.addEventListener('fetch', (event) => {
       const form = await request.formData();
       const fields = ['title', 'text', 'url'].flatMap((key) => {
         const value = form.get(key);
-        return typeof value === 'string' ? [`${key}: ${value}`] : [];
+        return typeof value === 'string' && value ? [`${key}: ${value}`] : [];
       });
-      const content = fields.length ? fields.join('\n') : 'No se recibió texto o enlace.';
-      const html = `<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Contenido compartido</title></head><body><main><h1>Contenido recibido</h1><p>Solo se muestra en esta página; no se guardó en Drive.</p><pre>${escapeHtml(content)}</pre></main></body></html>`;
+      if (!fields.length) {
+        return new Response('No se recibió texto o enlace. No se guardó en Drive.', {
+          status: 400, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
+        });
+      }
+      const page = await fetch(new URL('index.html', self.registration.scope));
+      if (!page.ok) throw new Error('No se pudo cargar la página');
+      const template = await page.text();
+      const script = '<script type="module" src="./main.js"></script>';
+      if (!template.includes(script)) throw new Error('Página incompatible');
+      const html = template.replace(script,
+        () => `<textarea id="received" hidden>${escapeHtml(fields.join('\n'))}</textarea>${script}`,
+      );
       return new Response(html, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' } });
     } catch {
-      return new Response('No se pudo leer el contenido compartido. No se guardó en Drive.', {
+      return new Response('No se pudo leer o mostrar el contenido compartido. No se guardó en Drive.', {
         status: 400,
         headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' },
       });

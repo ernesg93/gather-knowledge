@@ -10,10 +10,23 @@
 <body>
   <main>
     <h1>Prueba de compartir en Android</h1>
-    <p>Esta página solo muestra lo recibido. No inicia sesión ni guarda el contenido en Drive.</p>
+    <p>No inicia sesión ni guarda contenido en Drive.</p>
     <p>Compartí un enlace de ejemplo desde otra aplicación. No uses información privada: si el service worker no intercepta la solicitud, el servidor podría recibir el contenido.</p>
-    <h2>Contenido recibido</h2>
-    <pre id="shared">Todavía no se recibió contenido.</pre>
+    <p>El borrador local depende de este navegador y dispositivo y puede perderse si se borra el almacenamiento del sitio. No es una copia en Drive.</p>
+    <p id="status" role="status"></p>
+    <section id="pending" hidden>
+      <h2>Borrador pendiente</h2>
+      <pre id="pending-content"></pre>
+      <label>Nota <textarea id="pending-note"></textarea></label>
+      <button id="save-note" type="button">Guardar nota localmente</button>
+      <button id="discard" type="button">Descartar borrador local</button>
+    </section>
+    <section id="incoming" hidden>
+      <h2>Contenido recibido</h2>
+      <pre id="shared"></pre>
+      <label>Nota opcional <textarea id="note"></textarea></label>
+      <button id="save" type="button">Guardar borrador local</button>
+    </section>
   </main>
   <script type="module" src="./main.js"></script>
 </body>
