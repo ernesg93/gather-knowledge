@@ -15,13 +15,26 @@ function readDraft() {
   return draft;
 }
 
+function hasRecovery(draft) {
+  return draft && Object.hasOwn(draft, 'drive');
+}
+
+function recoveryStatus() {
+  status.textContent = 'Resultado incierto: no se confirmó el guardado en Drive. Se conservan el borrador y su identidad de recuperación; no se pueden editar ni descartar.';
+}
+
 function showDraft() {
   const draft = readDraft();
   displayedDraft = draft ? JSON.stringify(draft) : null;
   pending.hidden = !draft;
+  const protectedDraft = !!hasRecovery(draft);
+  document.querySelector('#pending-note').disabled = protectedDraft;
+  document.querySelector('#save-note').disabled = protectedDraft;
+  document.querySelector('#discard').disabled = protectedDraft;
   if (draft) {
     document.querySelector('#pending-content').textContent = draft.content;
     document.querySelector('#pending-note').value = draft.note;
+    if (protectedDraft) recoveryStatus();
   }
   return draft;
 }
@@ -43,7 +56,10 @@ if (received) {
 
 async function withDraftLock(action) {
   if (!navigator.locks || typeof navigator.locks.request !== 'function') {
-    status.textContent = 'No está disponible el bloqueo seguro; no se modificó el borrador local.';
+    try {
+      if (hasRecovery(readDraft())) recoveryStatus();
+      else status.textContent = 'No está disponible el bloqueo seguro; no se modificó el borrador local.';
+    } catch { storageError(); }
     return;
   }
   try {
@@ -56,8 +72,8 @@ async function withDraftLock(action) {
 document.querySelector('#save').addEventListener('click', () => withDraftLock(() => {
   try {
     if (readDraft()) {
-      status.textContent = 'Ya existe un borrador pendiente. Revisalo o descartalo antes de guardar otro; no se guardó en Drive.';
-      showDraft();
+      const draft = showDraft();
+      if (!hasRecovery(draft)) status.textContent = 'Ya existe un borrador pendiente. Revisalo o descartalo antes de guardar otro; no se guardó en Drive.';
       return;
     }
     localStorage.setItem(key, JSON.stringify({
@@ -73,6 +89,10 @@ document.querySelector('#save').addEventListener('click', () => withDraftLock(()
 
 function currentDisplayedDraft() {
   const draft = readDraft();
+  if (hasRecovery(draft)) {
+    recoveryStatus();
+    return null;
+  }
   if (!draft || JSON.stringify(draft) !== displayedDraft) {
     status.textContent = 'El borrador cambió en otra pestaña; no se modificó. Recargá para revisarlo.';
     return null;
@@ -103,6 +123,17 @@ document.querySelector('#discard').addEventListener('click', () => withDraftLock
     storageError();
   }
 }));
+
+if (typeof window !== 'undefined') {
+  window.shareAndroidDraft = {
+    readDraft() {
+      const draft = readDraft();
+      if (draft && JSON.stringify(draft) !== displayedDraft) throw new Error('Borrador desactualizado');
+      return draft;
+    },
+    showDraft,
+  };
+}
 
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('./sw.js').catch(() => {

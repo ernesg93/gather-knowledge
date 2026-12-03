@@ -21,6 +21,81 @@ function page(store, lock, content) {
   return elements;
 }
 
+test('un intento con identidad de recuperación bloquea edición, descarte y nueva captura', async () => {
+  const store = storage(), lock = locks();
+  const saved = { id: 'captura', content: 'enlace', note: 'nota', drive: { id: 'drive-id', account: 'cuenta', folderId: 'carpeta' } };
+  store.setItem(key, JSON.stringify(saved));
+  const view = page(store, lock, 'otro enlace');
+  const before = store.getItem(key);
+  assert.equal(view['pending-content'].textContent, 'enlace');
+  assert.equal(view['pending-note'].value, 'nota');
+  assert.equal(view['pending-note'].disabled, true);
+  assert.equal(view['save-note'].disabled, true);
+  assert.equal(view.discard.disabled, true);
+  assert.match(view.status.textContent, /incierto/i);
+  assert.match(view.status.textContent, /no se confirmó.*Drive/i);
+  view['pending-note'].value = 'cambio';
+  await view['save-note'].click();
+  assert.equal(store.getItem(key), before);
+  assert.match(view.status.textContent, /incierto/i);
+  await view.discard.click();
+  assert.equal(store.getItem(key), before);
+  assert.match(view.status.textContent, /no se confirmó.*Drive/i);
+  await view.save.click();
+  assert.equal(store.getItem(key), before);
+  assert.equal(view.incoming.hidden, false);
+  assert.equal(view.shared.textContent, 'otro enlace');
+  assert.match(view.status.textContent, /incierto/i);
+});
+
+test('identidad de recuperación añadida en otra pestaña detiene acciones concurrentes', async () => {
+  const store = storage(), lock = locks();
+  store.setItem(key, JSON.stringify({ id: 'captura', content: 'enlace', note: 'nota' }));
+  const stale = page(store, lock, 'nuevo');
+  const attempt = { id: 'captura', content: 'enlace', note: 'nota', drive: { id: 'drive-id', account: 'cuenta', folderId: 'carpeta' } };
+  const writer = lock.request(key, () => store.setItem(key, JSON.stringify(attempt)));
+  stale['pending-note'].value = 'cambio';
+  await Promise.all([writer, stale['save-note'].click(), stale.discard.click(), stale.save.click()]);
+  assert.equal(store.getItem(key), JSON.stringify(attempt));
+  assert.equal(stale.incoming.hidden, false);
+  assert.match(stale.status.textContent, /incierto/i);
+  assert.match(stale.status.textContent, /no se confirmó.*Drive/i);
+});
+
+test('identidad de recuperación incompleta también protege el pendiente', async () => {
+  const store = storage(), lock = locks();
+  const raw = JSON.stringify({ id: 'captura', content: 'enlace', note: 'nota', drive: { account: 'cuenta' } });
+  store.setItem(key, raw);
+  const view = page(store, lock);
+  await view.discard.click();
+  assert.equal(store.getItem(key), raw);
+  assert.match(view.status.textContent, /incierto/i);
+});
+
+test('sin bloqueo se conserva un intento de recuperación y se indica incertidumbre', async () => {
+  const store = storage();
+  const raw = JSON.stringify({ id: 'captura', content: 'enlace', note: 'nota', drive: { id: 'drive-id' } });
+  store.setItem(key, raw);
+  const view = page(store, null, 'otro');
+  await view['save-note'].click();
+  await view.discard.click();
+  await view.save.click();
+  assert.equal(store.getItem(key), raw);
+  assert.equal(view.incoming.hidden, false);
+  assert.match(view.status.textContent, /incierto.*no se confirmó.*Drive/i);
+});
+
+test('un pendiente sin identidad de recuperación permite editar la nota', async () => {
+  const store = storage(), lock = locks();
+  const view = page(store, lock, 'enlace');
+  await view.save.click();
+  assert.equal(view['pending-note'].disabled, false);
+  view['pending-note'].value = 'nota actualizada';
+  await view['save-note'].click();
+  assert.equal(JSON.parse(store.getItem(key)).note, 'nota actualizada');
+  assert.match(view.status.textContent, /nota guardada localmente/i);
+});
+
 test('sin bloqueo seguro no modifica el borrador ni oculta el contenido', async () => {
   const store = storage();
   const view = page(store, null, 'text: https://example.test/a');

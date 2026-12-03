@@ -12,10 +12,11 @@ Alcance: prototipo de prueba; sin publicar ni acceder a cuentas sin autorizació
 
 ## Tasks
 
-- T1 [S1-S2] Recepción y pendiente local; ruta: worker; commit: pendiente.
+- T1 [S1-S2] Recepción y pendiente local; ruta: worker; commits: 95e828d, 98b0e2f; verificado.
 - T2 [S2-S3,S5] Sesión, selección explícita y verificación de ficha de prueba; ruta: worker; commit: pendiente.
 - T3 [S4-S5] Preparar y verificar recorrido local; prueba real sujeta a autorización; ruta: parent; commit: pendiente.
 
 ## Log
 
 - L1: «avancemos» (aceptación del recorrido propuesto inmediatamente antes).
+- L2: T1: 12 pruebas enfocadas aprobadas; verificación independiente y revisión nativa aprobada tras corregir pérdida de contenido cuando falla la plantilla. Android y Drive pendientes.

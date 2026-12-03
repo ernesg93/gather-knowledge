@@ -6,11 +6,17 @@
   <meta name="theme-color" content="#1e40af">
   <link rel="manifest" href="./manifest.webmanifest">
   <title>Prueba de compartir en Android</title>
+  <script src="https://apis.google.com/js/api.js" async defer></script>
 </head>
 <body>
   <main>
     <h1>Prueba de compartir en Android</h1>
-    <p>No inicia sesión ni guarda contenido en Drive.</p>
+    <p>Prueba local de Drive: usá solo una carpeta de prueba separada de tu biblioteca. No se invoca análisis ni se borran archivos de Drive.</p>
+    <p>Antes de iniciar sesión: Google solicitará <code>https://www.googleapis.com/auth/drive.file</code> (acceso a archivos creados o seleccionados con esta aplicación) y <code>https://www.googleapis.com/auth/drive.metadata.readonly</code> (lectura de metadatos de tus archivos de Drive). El token se conserva solo en memoria.</p>
+    <button id="signin" type="button">Iniciar sesión con Google</button>
+    <button id="folder" type="button" disabled>Elegir carpeta de prueba</button>
+    <p id="selection">Ninguna carpeta seleccionada.</p>
+    <button id="drive-save" type="button" disabled>Guardar o comprobar ficha de prueba</button>
     <p>Compartí un enlace de ejemplo desde otra aplicación. No uses información privada: si el service worker no intercepta la solicitud, el servidor podría recibir el contenido.</p>
     <p>El borrador local depende de este navegador y dispositivo y puede perderse si se borra el almacenamiento del sitio. No es una copia en Drive.</p>
     <p id="status" role="status"></p>
@@ -29,5 +35,6 @@
     </section>
   </main>
   <script type="module" src="./main.js"></script>
+  <script type="module" src="./connect.ts"></script>
 </body>
 </html>

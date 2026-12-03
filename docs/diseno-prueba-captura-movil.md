@@ -18,7 +18,7 @@ La cuenta elegida por la persona usuaria puede ser su cuenta habitual, pero se u
 
 ## Recepción y privacidad
 
-El prototipo actual recibe datos con GET en la URL y elimina los parámetros visibles después de leerlos (`pruebas/share-android/manifest.webmanifest`, `main.js`). Eso no evita su exposición inicial a la red o a registros del servicio. Se propone investigar un Share Target con **POST**, cuyo cuerpo puede ser procesado por el service worker según la [documentación de Chrome](https://developer.chrome.com/docs/capabilities/web-apis/web-share-target). Validar el contenido recibido y evitar que una recepción no interceptada envíe datos a un destino inesperado.
+El primer prototipo recibió datos con GET en la URL; una versión posterior usó **POST**, procesado por el service worker según la [documentación de Chrome](https://developer.chrome.com/docs/capabilities/web-apis/web-share-target), y mostró en Android el título y enlace compartidos. Si el service worker no intercepta la solicitud, el servidor podría recibir su cuerpo. La prueba integrada aún no está publicada ni verificada en Android.
 
 POST no garantiza privacidad por sí solo: hay que revisar almacenamiento local, scripts del mismo origen, red y hosting. Usar solo contenido público o ficticio durante la prueba. No prometer funcionamiento sin conexión: la primera etapa presupone conectividad y la persistencia local puede fallar o ser eliminada por el navegador.
 
@@ -40,6 +40,16 @@ POST no garantiza privacidad por sí solo: hay que revisar almacenamiento local,
 - Creación confirmada, respuesta incierta y fallo de lectura: verificar que no se inventa éxito ni ausencia y que se conserva la identidad del intento.
 - Consultar desde la computadora la ficha correcta en la carpeta de prueba. Comprobar por separado el futuro listado en Synapse Wiki.
 - Una ejecución manual controlada no demuestra seguridad, compatibilidad general, persistencia absoluta ni comportamiento concurrente entre dispositivos.
+
+## Módulo de Drive e integración local
+
+`pruebas/share-android/drive.js` exporta `saveToDrive({ token, account, folder, draft, storage, locks, fetch })`. El llamador debe obtener en memoria el token y la identidad estable de la misma sesión Google, pedir selección explícita de carpeta (`{ id, name }`), advertir los permisos solicitados y entregar el borrador exacto leído del registro `share-android-draft`, `localStorage`, `navigator.locks` y `fetch`. La identidad y la selección son responsabilidad del llamador: el módulo no autentica ni abre el selector.
+
+Bajo el bloqueo del borrador, el módulo guarda en ese mismo registro el ID pregenerado, la identidad, el ID de carpeta y el contenido esperado antes de crear. No guarda el token. Luego comprueba por ID metadatos y contenido; devuelve `{ status: 'verified', id }` únicamente si coinciden. `mismatch` indica otra cuenta o carpeta, `stale` un borrador distinto al almacenado y `uncertain` cualquier otra imposibilidad de confirmar. Para recuperar, volver a llamar con el borrador almacenado y la misma cuenta y carpeta: con ID existente solo lee, nunca vuelve a crear. Una lectura fallida o un 409 no prueban ausencia ni éxito.
+
+La interfaz conecta el módulo mediante Firebase con persistencia en memoria y el selector de carpetas existente. Antes de iniciar sesión muestra los permisos; solicita una carpeta explícita y confirmación antes de crear. Al recuperar un intento requiere la misma cuenta y carpeta y solo verifica. Cuando el registro contiene identidad de recuperación (`drive`), bloquea la edición de nota y el descarte, conserva el pendiente ante otra captura y muestra el resultado como incierto. También comprueba el registro bajo el bloqueo antes de modificarlo, incluso si otra pestaña inició el intento. El módulo no protege contra borrado del almacenamiento, dispositivos distintos ni modificaciones externas.
+
+La ruta de desarrollo es `/pruebas/share-android/` en el servidor Vite del proyecto. Los imports de Firebase, TypeScript y el selector requieren Vite: esta ruta no se puede publicar tal cual en el Firebase Hosting estático del prototipo. No se validaron OAuth, Picker, Android ni empaquetado/hosting; no hay autorización para cuentas reales o despliegue.
 
 ## Decisiones técnicas pendientes
 
