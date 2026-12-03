@@ -30,7 +30,7 @@ Esta es una especificación de diseño, no una descripción de una funcionalidad
 
 La primera etapa se centra en **un enlace de YouTube con conexión disponible**. Recibir y conservar archivos compartidos, guardar capturas sin conexión, obtener transcripciones y conservar copias offline de fuentes externas requieren diseño y verificación adicionales. No se descartan: están fuera de este primer recorrido, no de la visión general.
 
-La integración con Compartir se investigará mediante una aplicación web progresiva (PWA) y Web Share Target en Android. Su compatibilidad en el dispositivo, navegador y configuración de despliegue concretos aún debe comprobarse; no está decidido cómo se alojará la aplicación.
+Se probó una PWA mínima con Web Share Target desde YouTube en un Redmi 15C con Chrome: el título y el enlace llegaron al prototipo publicado, y el enlace llegó en el campo `text`. La instalación tardó varias horas en aparecer; se desconoce la causa. Una prueba posterior con POST mostró el título y el enlace de un video en el mismo teléfono; no quedó confirmada la causa de las dificultades previas de instalación. Las pruebas no guardaron contenido en Drive ni demuestran compatibilidad general. El prototipo se encontró mediante «Más» en el menú Compartir de YouTube; ordenar o fijar el acceso se deja para el futuro. El alojamiento definitivo de la aplicación aún no está decidido.
 
 ## Preguntas técnicas abiertas
 
