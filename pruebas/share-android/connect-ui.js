@@ -1,16 +1,17 @@
 export function bindDrive({ elements: e, login, pick, save, readDraft, showDraft, storage, locks, fetch, confirm }) {
-  let session = null, folder = null, busy = false;
+  let session = null, folder = null, busy = false, retryDraft = null;
   const status = message => { e.status.textContent = message; };
   function refresh() {
     e.signin.disabled = busy;
     e.folder.disabled = busy || !session;
     e['drive-save'].disabled = busy || !session || !folder;
+    e['drive-retry'].disabled = busy || !session || !folder || !retryDraft;
     e.selection.textContent = folder ? `Carpeta de prueba: ${folder.name} (${folder.id}). Cuenta: ${session.uid}` : 'Ninguna carpeta seleccionada.';
   }
   refresh();
   e.signin.addEventListener('click', async () => {
     if (busy) return;
-    busy = true; session = null; folder = null; refresh();
+    busy = true; session = null; folder = null; retryDraft = null; refresh();
     try {
       const result = await login();
       if (!result || typeof result.token !== 'string' || !result.token || typeof result.uid !== 'string' || !result.uid) throw Error('sesión incompleta');
@@ -21,7 +22,7 @@ export function bindDrive({ elements: e, login, pick, save, readDraft, showDraft
   });
   e.folder.addEventListener('click', async () => {
     if (busy || !session) return;
-    busy = true; folder = null; refresh();
+    busy = true; folder = null; retryDraft = null; refresh();
     try {
       const selected = await pick(session.token);
       if (selected && typeof selected.id === 'string' && selected.id && typeof selected.name === 'string' && selected.name) folder = selected;
@@ -29,19 +30,25 @@ export function bindDrive({ elements: e, login, pick, save, readDraft, showDraft
     } catch { status('No se pudo seleccionar carpeta; no se confirmó ningún guardado en Drive.'); }
     finally { busy = false; refresh(); }
   });
-  e['drive-save'].addEventListener('click', async () => {
-    if (busy || !session || !folder) return;
+  async function perform(retry) {
+    if (busy || !session || !folder || (retry && !retryDraft)) return;
     let draft;
     try { draft = readDraft(); } catch { status('No se pudo leer el borrador; no se confirmó ningún guardado en Drive.'); return; }
     if (!draft) { status('No hay borrador local; no se confirmó ningún guardado en Drive.'); return; }
     if (e['pending-note'].value !== draft.note) { status('Guardá la nota localmente antes de continuar; no se confirmó ningún guardado en Drive.'); return; }
-    if (!confirm(draft.drive ? `Se comprobará el intento en «${folder.name}» (${folder.id}). ¿Continuar?` : `Se creará una ficha de prueba en «${folder.name}» (${folder.id}). No se borrará automáticamente. ¿Continuar?`)) return;
+    if (retry && JSON.stringify(draft) !== retryDraft) { retryDraft = null; refresh(); status('El borrador cambió; no se confirmó el guardado en Drive.'); return; }
+    const prompt = retry ? `Un 404 no demuestra ausencia. Se enviará de nuevo el mismo contenido con el mismo ID a «${folder.name}» (${folder.id}), cuenta ${session.uid}. ¿Reintentar?` : draft.drive ? `Se comprobará el intento en «${folder.name}» (${folder.id}). ¿Continuar?` : `Se creará una ficha de prueba en «${folder.name}» (${folder.id}). No se borrará automáticamente. ¿Continuar?`;
+    if (!confirm(prompt)) return;
+    retryDraft = null;
     busy = true; e['pending-note'].disabled = true; refresh();
     try {
-      const result = await save({ token: session.token, account: session.uid, folder, draft, storage, locks, fetch });
+      const result = await save({ token: session.token, account: session.uid, folder, draft, storage, locks, fetch, ...(retry ? { retry: true } : {}) });
       showDraft();
+      if (result.status === 'retryable' && draft.drive) retryDraft = JSON.stringify(draft);
       const messages = {
         verified: 'Ficha verificada en Drive: coinciden ID, carpeta y contenido. El borrador local se conserva.',
+        retryable: 'La lectura devolvió 404; no demuestra ausencia. Podés reintentar con el mismo ID o revisar la sesión y carpeta; no se confirmó el guardado en Drive.',
+        conflict: 'Conflicto: la ficha encontrada no coincide; no se confirmó el guardado en Drive. Conservá el borrador.',
         mismatch: 'La cuenta o carpeta no coincide con el intento; no se confirmó el guardado en Drive.',
         stale: 'El borrador cambió en otra pestaña; no se confirmó el guardado en Drive.',
         uncertain: 'Resultado incierto; no se confirmó el guardado en Drive. Conservá el borrador y su ID para comprobarlo.',
@@ -52,5 +59,7 @@ export function bindDrive({ elements: e, login, pick, save, readDraft, showDraft
       status('Resultado incierto; no se confirmó el guardado en Drive. Conservá el borrador y su ID.');
     }
     finally { busy = false; refresh(); }
-  });
+  }
+  e['drive-save'].addEventListener('click', () => perform(false));
+  e['drive-retry'].addEventListener('click', () => perform(true));
 }

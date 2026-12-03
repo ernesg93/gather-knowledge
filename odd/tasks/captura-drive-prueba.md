@@ -10,14 +10,14 @@ Alcance: prototipo de prueba; sin publicar ni acceder a cuentas sin autorizació
 - S4: «Abrir Drive en la computadora y comprobar que la ficha llegó completa.»
 - S5: «Antes de probar con tu cuenta, te avisaré qué acceso solicita y no escribiré fuera de la carpeta de prueba.»
 - S6: «Crear build dedicado (recomendado)» — «Agregar `npm run build:share-android` con salida aislada; no publicar todavía.»
-- S7: «Diseñar reintento explícito con el mismo ID» — «Conservar el intento y verificar cuidadosamente; sin dar por ausente una ficha por un 404.»
+- S7: «Diseñar reintento explícito con el mismo ID» — «Conservar el intento y verificar cuidadosamente; sin dar por ausente una ficha por un 404.»; «implementar el reintento con el mismo ID».
 
 ## Tasks
 
 - T1 [S1-S2] Recepción y pendiente local; ruta: worker; commits: 95e828d, 98b0e2f; verificado.
 - T2 [S2-S3,S5] Sesión, selección explícita y verificación de ficha de prueba; ruta: worker; commit: 04c84e0; verificado con datos simulados.
 - T3 [S4-S6] Preparar build aislado y verificar recorrido local; prueba real sujeta a autorización; ruta: worker; commit: 2264f33; verificación independiente pendiente.
-- T4 [S2-S3,S7] Diseñar reintento explícito con el mismo ID; ruta: worker; commit: pendiente.
+- T4 [S2-S3,S7] Implementar reintento explícito con el mismo ID; diseño: 96e4438; ruta: worker; commit: pendiente.
 
 ## Log
 
@@ -27,3 +27,4 @@ Alcance: prototipo de prueba; sin publicar ni acceder a cuentas sin autorizació
 - L4: «Crear build dedicado (recomendado)»; «Diseñar reintento explícito con el mismo ID».
 - L5: T3: build dedicado, lint, build principal y 42 pruebas aprobados; revisión nativa aprobada. Verificación independiente bloqueada: preparador rechaza enlaces de node_modules. No se probó cuenta real ni se publicó.
 - L6: T4: propuesta documental preparada; no se implementó reintento ni se asumió que 404 pruebe ausencia.
+- L7: «avancemos» (aceptación de implementar el reintento con el mismo ID, localmente y sin acceder a la cuenta ni publicar).

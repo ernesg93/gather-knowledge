@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { saveToDrive } from '../drive.js';
 
 const source = await readFile(new URL('../main.js', import.meta.url), 'utf8');
 const key = 'share-android-draft';
@@ -20,6 +21,33 @@ function page(store, lock, content) {
   vm.runInNewContext(source, { document, localStorage: store, navigator: lock ? { locks: lock } : {}, crypto: { randomUUID: () => Math.random().toString() } });
   return elements;
 }
+
+test('reintento y edición o descarte comparten bloqueo y conservan el intento', async () => {
+  const store = storage(), lock = locks();
+  const content = '# Ficha de prueba\n\nCaptura: captura\n\nContenido:\nenlace\n\nNota:\nnota\n';
+  const attempt = { id: 'captura', content: 'enlace', note: 'nota', drive: { id: 'drive-id', account: 'cuenta', folderId: 'carpeta', content } };
+  const before = JSON.stringify(attempt); store.setItem(key, before);
+  const view = page(store, lock); let release, entered;
+  const enteredPromise = new Promise(resolve => { entered = resolve; });
+  const wait = new Promise(resolve => { release = resolve; });
+  let posts = 0, reads = 0, body;
+  const fetch = async (url, init) => {
+    if (init.method === 'POST') { posts++; body = init.body; return { ok: false, status: 409 }; }
+    if (++reads === 1) { entered(); await wait; return { ok: false, status: 404 }; }
+    if (url.includes('alt=media')) return { ok: true, text: async () => content };
+    return { ok: true, json: async () => ({ id: 'drive-id', name: 'synapse-prueba-drive-id.md', mimeType: 'text/markdown', parents: ['carpeta'], trashed: false }) };
+  };
+  const saving = saveToDrive({ token: 'token', account: 'cuenta', folder: { id: 'carpeta' }, draft: attempt, storage: store, locks: lock, fetch, retry: true });
+  await enteredPromise;
+  view['pending-note'].value = 'cambio';
+  const editing = view['save-note'].click(), discarding = view.discard.click();
+  assert.equal(store.getItem(key), before); assert.equal(posts, 0);
+  release();
+  const [result] = await Promise.all([saving, editing, discarding]);
+  assert.deepEqual(result, { status: 'verified', id: 'drive-id' });
+  assert.equal(posts, 1); assert.match(body, /"id":"drive-id"/); assert.match(body, /"parents":\["carpeta"\]/); assert.ok(body.includes(content)); assert.equal(store.getItem(key), before);
+  assert.match(view.status.textContent, /incierto.*no se confirmó/i);
+});
 
 test('un intento con identidad de recuperación bloquea edición, descarte y nueva captura', async () => {
   const store = storage(), lock = locks();

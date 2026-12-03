@@ -7,7 +7,7 @@ import { bindDrive } from './connect-ui.js';
 
 const scopes = ['https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/drive.metadata.readonly'];
 const auth = initializeAuth(initializeApp(firebaseConfig, 'share-android-test'), { persistence: inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver });
-const elements = Object.fromEntries(['signin', 'folder', 'drive-save', 'selection', 'status', 'pending-note'].map(id => [id, document.getElementById(id)!]));
+const elements = Object.fromEntries(['signin', 'folder', 'drive-save', 'drive-retry', 'selection', 'status', 'pending-note'].map(id => [id, document.getElementById(id)!]));
 const draft = (window as unknown as { shareAndroidDraft: { readDraft: () => unknown; showDraft: () => unknown } }).shareAndroidDraft;
 
 bindDrive({

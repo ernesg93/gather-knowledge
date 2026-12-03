@@ -5,7 +5,7 @@ import { bindDrive } from '../connect-ui.js';
 import { saveToDrive } from '../drive.js';
 
 function setup() {
-  const ids = ['signin', 'folder', 'drive-save', 'selection', 'status', 'pending-note'];
+  const ids = ['signin', 'folder', 'drive-save', 'drive-retry', 'selection', 'status', 'pending-note'];
   const el = Object.fromEntries(ids.map(id => [id, { textContent: '', value: '', disabled: false, addEventListener(_, f) { this.click = f; } }]));
   let draft = { id: 'd', content: 'enlace', note: 'nota' }, session = { token: 'secreto', uid: 'cuenta' }, choice = { id: 'f', name: 'Prueba' }, result = { status: 'verified', id: 'archivo' }, confirmed = true;
   let calls = [], refreshes = 0;
@@ -15,6 +15,41 @@ function setup() {
   bindDrive(deps);
   return { el, calls, get refreshes() { return refreshes; }, set session(v) { session = v; }, set choice(v) { choice = v; }, set result(v) { result = v; }, set confirmed(v) { confirmed = v; }, set draft(v) { draft = v; }, set save(v) { save = v; }, deps };
 }
+
+test('solo un 404 ofrece acción separada y exige confirmación antes de reintentar', async () => {
+  const s = setup(); await s.el.signin.click(); await s.el.folder.click();
+  s.draft = { id: 'd', content: 'enlace', note: 'nota', drive: { id: 'id' } };
+  assert.equal(s.el['drive-retry'].disabled, true);
+  s.result = { status: 'retryable' }; await s.el['drive-save'].click();
+  assert.equal(s.el['drive-retry'].disabled, false);
+  assert.match(s.el.status.textContent, /404.*no demuestra ausencia/i);
+  const before = JSON.stringify(s.deps.readDraft());
+  s.confirmed = false; await s.el['drive-retry'].click();
+  assert.equal(s.calls.filter(c => c[0] === 'save').length, 1);
+  assert.equal(JSON.stringify(s.deps.readDraft()), before);
+  assert.equal(s.el['drive-retry'].disabled, false);
+  s.confirmed = true; s.result = { status: 'uncertain' }; await s.el['drive-retry'].click();
+  assert.equal(s.calls.filter(c => c[0] === 'save').length, 2);
+  assert.equal(s.calls.filter(c => c[0] === 'save')[1][1].retry, true);
+  assert.equal(s.el['drive-retry'].disabled, true);
+});
+
+test('cancelar tras 404 conserva el pendiente y no envía creación', async () => {
+  const s = setup();
+  const content = '# Ficha de prueba\n\nCaptura: d\n\nContenido:\nenlace\n\nNota:\nnota\n';
+  let raw = JSON.stringify({ id: 'd', content: 'enlace', note: 'nota', drive: { id: 'id-drive', account: 'cuenta', folderId: 'f', content } });
+  const before = raw; let posts = 0, reads = 0;
+  const storage = { getItem: () => raw, setItem: (_, value) => { raw = value; } };
+  const locks = { request: async (_, action) => action() };
+  const fetch = async (_, init) => { if (init.method === 'POST') posts++; else reads++; return { ok: false, status: 404 }; };
+  s.draft = JSON.parse(raw);
+  s.save = args => saveToDrive({ ...args, storage, locks, fetch });
+  await s.el.signin.click(); await s.el.folder.click(); await s.el['drive-save'].click();
+  assert.equal(reads, 1); assert.equal(posts, 0); assert.match(s.el.status.textContent, /404.*no demuestra ausencia/i);
+  s.confirmed = false; await s.el['drive-retry'].click();
+  assert.equal(reads, 1); assert.equal(posts, 0); assert.equal(raw, before);
+  assert.equal(s.el['drive-retry'].disabled, false);
+});
 
 test('la página advierte ambos permisos antes del botón de sesión', async () => {
   const html = await readFile(new URL('../index.html', import.meta.url), 'utf8');
