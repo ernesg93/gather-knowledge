@@ -17,7 +17,7 @@ Alcance: prototipo de prueba; sin publicar ni acceder a cuentas sin autorizació
 - T1 [S1-S2] Recepción y pendiente local; ruta: worker; commits: 95e828d, 98b0e2f; verificado.
 - T2 [S2-S3,S5] Sesión, selección explícita y verificación de ficha de prueba; ruta: worker; commit: 04c84e0; verificado con datos simulados.
 - T3 [S4-S6] Preparar build aislado y verificar recorrido local; prueba real sujeta a autorización; ruta: worker; commit: 2264f33; verificación independiente pendiente.
-- T4 [S2-S3,S7] Implementar reintento explícito con el mismo ID; diseño: 96e4438; ruta: worker; commit: pendiente.
+- T4 [S2-S3,S7] Implementar reintento explícito con el mismo ID; diseño: 96e4438; ruta: worker; commit: 2b4c36a; verificado con datos simulados.
 
 ## Log
 
@@ -28,3 +28,4 @@ Alcance: prototipo de prueba; sin publicar ni acceder a cuentas sin autorizació
 - L5: T3: build dedicado, lint, build principal y 42 pruebas aprobados; revisión nativa aprobada. Verificación independiente bloqueada: preparador rechaza enlaces de node_modules. No se probó cuenta real ni se publicó.
 - L6: T4: propuesta documental preparada; no se implementó reintento ni se asumió que 404 pruebe ausencia.
 - L7: «avancemos» (aceptación de implementar el reintento con el mismo ID, localmente y sin acceder a la cuenta ni publicar).
+- L8: T4: 54 pruebas, lint y ambos builds aprobados; verificación independiente y revisión nativa aprobadas. El recorrido con Drive y Android reales no se probó.
