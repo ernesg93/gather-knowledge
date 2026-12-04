@@ -45,7 +45,7 @@ POST no garantiza privacidad por sí solo: hay que revisar almacenamiento local,
 
 Los borradores nuevos se distinguen de los anteriores y reservan dos IDs antes de enviar: uno para la ficha original y otro para un seguimiento separado en la misma carpeta elegida. El seguimiento contiene el ID de la ficha y el estado `pending`. Solo se confirma el guardado cuando se comprueban ambos archivos por ID, carpeta y contenido. Si una escritura o lectura queda incierta, se conserva el intento local y se comprueba antes de reintentar; un `404` no demuestra ausencia. Los borradores antiguos no se convierten automáticamente y sus fichas no permiten inferir un estado.
 
-Este flujo se verifica con respuestas simuladas; todavía no se ha validado en Drive real. La aplicación principal aún no lista estos estados y no se implementó ninguna transición a procesada.
+Este flujo se verifica con respuestas simuladas; todavía no se ha validado en Drive real. En la aplicación principal, la vista de capturas de prueba permite elegir explícitamente una carpeta y consultar fichas reconocidas: solo muestra «Pendiente» cuando encuentra un seguimiento coincidente, y «Estado sin determinar» si no puede identificar un seguimiento válido. La ficha original se lee al solicitarla. La vista no modifica archivos ni inicia análisis; no se implementó ninguna transición a procesada.
 
 ## Módulo de Drive e integración local
 

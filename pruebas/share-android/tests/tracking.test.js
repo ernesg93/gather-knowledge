@@ -57,6 +57,24 @@ test('si falla el seguimiento no se confirma, se conserva la identidad y el rein
   assert.equal(s.posts.at(-1), JSON.parse(before).drive.trackingId);
 });
 
+test('seguimiento contradictorio no confirma ni modifica la ficha original', async () => {
+  for (const conflict of ['id', 'parents', 'content']) {
+    const s = fixture();
+    const result = await s.run();
+    assert.equal(result.status, 'verified');
+    const before = s.raw, posts = [...s.posts];
+    const original = s.files.get(result.id).content;
+    const record = s.files.get(JSON.parse(before).drive.trackingId);
+    if (conflict === 'id') record.id = 'incorrecto';
+    if (conflict === 'parents') record.parents = ['otra-carpeta'];
+    if (conflict === 'content') record.content = JSON.stringify({ captureId: 'otro', status: 'pending' });
+    assert.equal((await s.run(true)).status, 'conflict');
+    assert.equal(s.raw, before);
+    assert.deepEqual(s.posts, posts);
+    assert.equal(s.files.get(result.id).content, original);
+  }
+});
+
 test('respuesta perdida del seguimiento se recupera sin volver a crear archivos', async () => {
   const s = fixture(); s.loseTrackingResponse = true; s.failTrackingReads = true;
   assert.equal((await s.run()).status, 'uncertain');

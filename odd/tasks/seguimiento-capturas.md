@@ -12,9 +12,10 @@ Primera etapa local y verificable con datos simulados; no acceder a cuentas ni p
 
 ## Tasks
 
-- T1 [S1-S2,S5] Crear y verificar seguimiento de nuevas capturas sin modificar el original; conservar recuperación ante fallo parcial; ruta: inline; commit: pendiente. Risk: item 1 (escritura persistente) y item 4 (concurrencia).
+- T1 [S1-S2,S5] Crear y verificar seguimiento de nuevas capturas sin modificar el original; conservar recuperación ante fallo parcial; ruta: inline; commit: 0ac1756 (verificación independiente en curso). Risk: item 1 (escritura persistente) y item 4 (concurrencia).
 - T2 [S2-S5] Mostrar fichas reconocidas y seguimiento real desde carpeta elegida, sin IA ni escrituras; ruta: inline; commit: pendiente. Risk: item 2 (acceso a Drive) y item 3 (navegación compartida).
 
 ## Log
 
 - L1: «si, me parece bien» (acepta «implementar primero la creación y lectura del seguimiento para capturas nuevas, más la identificación de fichas antiguas sin estado»; transición a procesada excluida).
+- L2: T1: commit local 0ac1756; 58 pruebas, build y lint aprobados en árbol con otros cambios locales. Revisión nativa aprobada con observación informativa R3-001. Verificador independiente sobre commit: 51 pruebas simuladas aprobadas, pero build y lint del commit exacto no ejecutados; veredicto parcial. Sin Drive real.

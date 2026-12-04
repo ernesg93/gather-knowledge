@@ -34,6 +34,7 @@ import {
 import { DocumentationView } from './components/DocumentationView.tsx';
 import { DriveSetupView } from './components/DriveSetupView.tsx';
 import { ExampleInboxView } from './components/ExampleInboxView.tsx';
+import { CaptureInboxView } from './components/CaptureInboxView.tsx';
 import { KnowledgeGraphView } from './components/KnowledgeGraphView.tsx';
 import { LandingPageView } from './components/LandingPageView.tsx';
 import { NotebookBridgeView } from './components/NotebookBridgeView.tsx';
@@ -140,7 +141,7 @@ interface ConfirmModalState {
 
 const TAB_LABELS: Record<ActiveTab, string> = {
   capture: 'Captura Multimodal',
-  exampleInbox: 'Bandeja de ejemplos',
+  exampleInbox: 'Capturas y ejemplos',
   wiki: 'Explorador Wiki',
   graph: 'Mapa de Conocimiento',
   seedbed: 'Semillero',
@@ -3313,7 +3314,12 @@ export function App() {
             />
           )}
 
-          {activeTab === 'exampleInbox' && <ExampleInboxView />}
+          {activeTab === 'exampleInbox' && (
+            <div className="space-y-6">
+              <CaptureInboxView accessToken={accessToken} />
+              <ExampleInboxView />
+            </div>
+          )}
 
           {activeTab === 'wiki' && (
             <WikiExplorerView
