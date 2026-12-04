@@ -33,6 +33,7 @@ import {
 } from './components/ConfirmDriveActionModal.tsx';
 import { DocumentationView } from './components/DocumentationView.tsx';
 import { DriveSetupView } from './components/DriveSetupView.tsx';
+import { ExampleInboxView } from './components/ExampleInboxView.tsx';
 import { KnowledgeGraphView } from './components/KnowledgeGraphView.tsx';
 import { LandingPageView } from './components/LandingPageView.tsx';
 import { NotebookBridgeView } from './components/NotebookBridgeView.tsx';
@@ -115,6 +116,7 @@ import type {
 
 type ActiveTab =
   | 'capture'
+  | 'exampleInbox'
   | 'wiki'
   | 'graph'
   | 'seedbed'
@@ -138,6 +140,7 @@ interface ConfirmModalState {
 
 const TAB_LABELS: Record<ActiveTab, string> = {
   capture: 'Captura Multimodal',
+  exampleInbox: 'Bandeja de ejemplos',
   wiki: 'Explorador Wiki',
   graph: 'Mapa de Conocimiento',
   seedbed: 'Semillero',
@@ -2982,6 +2985,7 @@ export function App() {
     badgeCount?: number;
   }> = [
     { id: 'capture', label: 'Captura rápida', icon: Plus },
+    { id: 'exampleInbox', label: 'Bandeja de ejemplos', icon: Inbox },
     { id: 'wiki', label: 'Wiki y fuentes', icon: BookOpen },
     { id: 'graph', label: 'Mapa de conocimiento', icon: Network },
     { id: 'seedbed', label: 'Semillero', icon: Inbox, badgeCount: seedbedCount },
@@ -3308,6 +3312,8 @@ export function App() {
               onRecomputeWikiMerge={handleRecomputeWikiMerge}
             />
           )}
+
+          {activeTab === 'exampleInbox' && <ExampleInboxView />}
 
           {activeTab === 'wiki' && (
             <WikiExplorerView

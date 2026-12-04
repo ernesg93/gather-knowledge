@@ -15,6 +15,23 @@ Esta es una especificación de diseño, no una descripción de una funcionalidad
 5. Al abrir la aplicación en la computadora, la persona puede encontrar la captura en una bandeja de entrada, pendiente de análisis.
 6. El análisis posterior, si la persona lo inicia, no debe borrar ni consumir la captura original. Un resultado analizado de clasificación incierta pertenece al Semillero, no a la bandeja de capturas sin analizar.
 
+## Bandeja de capturas pendientes en la computadora
+
+La bandeja reúne las capturas confirmadas en la bóveda que aún requieren análisis o revisión. Es distinta del Semillero, que contiene resultados ya analizados cuya clasificación es incierta. Esta sección describe el comportamiento acordado, no una funcionalidad implementada.
+
+Cada captura muestra el título recibido si existe, el enlace original, la nota opcional, la fecha y el estado de análisis. La persona puede abrir o copiar el enlace y elegir cuándo analizar. La interfaz debe indicar qué se conservó: guardar un enlace y una nota no significa guardar el video ni su transcripción.
+
+| Estado de análisis | Significado y acción |
+| --- | --- |
+| Pendiente | Aún no se inició el análisis; la persona puede abrir el original o analizar. |
+| Analizando | Hay un análisis en curso; la captura original se conserva. |
+| Error de análisis | El análisis falló o se interrumpió; la captura sigue pendiente y puede intentarse nuevamente. |
+| Lista para revisar | El resultado está disponible para revisión antes de guardarlo. |
+
+El estado de guardado en Drive es independiente: un resultado incierto no debe presentarse como captura guardada y pendiente de análisis hasta que se confirme. Cancelar el análisis mantiene la captura en Pendientes.
+
+Cuando la persona revisa y confirma el guardado del resultado, la captura deja de aparecer en Pendientes. El original permanece consultable desde el resultado guardado, también cuando este se envía al Semillero; no se borra ni se reemplaza con la síntesis. El mecanismo y la ubicación concretos de consulta del original quedan por definir.
+
 ## Requisitos del primer recorrido
 
 - Conservar al menos el enlace compartido, la fecha de captura y la nota personal si se proporcionó.
