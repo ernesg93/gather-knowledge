@@ -1,0 +1,20 @@
+# Seguimiento persistente de capturas
+
+Primera etapa local y verificable con datos simulados; no acceder a cuentas ni publicar sin autorización específica.
+
+## Specs
+
+- S1: «Cada captura nueva nace como pendiente.» «La ficha original no se modifica ni se borra.»
+- S2: «Registro de seguimiento: indica si está pendiente o procesada y, cuando corresponda, apunta al resultado guardado.» «implementar primero la creación y lectura del seguimiento para capturas nuevas».
+- S3: «La ficha de prueba que ya existe no tiene registro de seguimiento. Synapse la mostraría como “estado sin determinar”, hasta que vos decidas incorporarla como pendiente. No la cambiaría automáticamente.»
+- S4: «La carpeta se elige explícitamente; no se supone que sea la bóveda.» «Sin conexión no prometemos sincronización ni disponibilidad offline.»
+- S5: «La transición a “procesada” debe llegar junto con el guardado y la comprobación real del resultado, no simularse en la bandeja.»
+
+## Tasks
+
+- T1 [S1-S2,S5] Crear y verificar seguimiento de nuevas capturas sin modificar el original; conservar recuperación ante fallo parcial; ruta: inline; commit: pendiente. Risk: item 1 (escritura persistente) y item 4 (concurrencia).
+- T2 [S2-S5] Mostrar fichas reconocidas y seguimiento real desde carpeta elegida, sin IA ni escrituras; ruta: inline; commit: pendiente. Risk: item 2 (acceso a Drive) y item 3 (navegación compartida).
+
+## Log
+
+- L1: «si, me parece bien» (acepta «implementar primero la creación y lectura del seguimiento para capturas nuevas, más la identificación de fichas antiguas sin estado»; transición a procesada excluida).

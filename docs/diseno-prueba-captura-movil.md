@@ -41,6 +41,12 @@ POST no garantiza privacidad por sí solo: hay que revisar almacenamiento local,
 - Consultar desde la computadora la ficha correcta en la carpeta de prueba. Comprobar por separado el futuro listado en Synapse Wiki.
 - Una ejecución manual controlada no demuestra seguridad, compatibilidad general, persistencia absoluta ni comportamiento concurrente entre dispositivos.
 
+## Seguimiento de capturas nuevas: implementación local en prueba
+
+Los borradores nuevos se distinguen de los anteriores y reservan dos IDs antes de enviar: uno para la ficha original y otro para un seguimiento separado en la misma carpeta elegida. El seguimiento contiene el ID de la ficha y el estado `pending`. Solo se confirma el guardado cuando se comprueban ambos archivos por ID, carpeta y contenido. Si una escritura o lectura queda incierta, se conserva el intento local y se comprueba antes de reintentar; un `404` no demuestra ausencia. Los borradores antiguos no se convierten automáticamente y sus fichas no permiten inferir un estado.
+
+Este flujo se verifica con respuestas simuladas; todavía no se ha validado en Drive real. La aplicación principal aún no lista estos estados y no se implementó ninguna transición a procesada.
+
 ## Módulo de Drive e integración local
 
 `pruebas/share-android/drive.js` exporta `saveToDrive({ token, account, folder, draft, storage, locks, fetch })`. El llamador debe obtener en memoria el token y la identidad estable de la misma sesión Google, pedir selección explícita de carpeta (`{ id, name }`), advertir los permisos solicitados y entregar el borrador exacto leído del registro `share-android-draft`, `localStorage`, `navigator.locks` y `fetch`. La identidad y la selección son responsabilidad del llamador: el módulo no autentica ni abre el selector.

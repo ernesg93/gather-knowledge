@@ -77,7 +77,7 @@ document.querySelector('#save').addEventListener('click', () => withDraftLock(()
       return;
     }
     localStorage.setItem(key, JSON.stringify({
-      id: crypto.randomUUID(), content: received.value, note: document.querySelector('#note').value,
+      id: crypto.randomUUID(), content: received.value, note: document.querySelector('#note').value, trackingVersion: 1,
     }));
     showDraft();
     incoming.hidden = true;

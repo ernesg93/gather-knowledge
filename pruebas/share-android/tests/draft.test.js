@@ -189,6 +189,7 @@ test('guarda y recupera nota opcional', async () => {
   const view = page(store, lock, 'text: https://example.test/a');
   view.note.value = 'nota ficticia';
   await view.save.click();
+  assert.equal(JSON.parse(store.getItem(key)).trackingVersion, 1);
   const recovered = page(store, lock);
   assert.equal(recovered['pending-content'].textContent, 'text: https://example.test/a');
   assert.equal(recovered['pending-note'].value, 'nota ficticia');

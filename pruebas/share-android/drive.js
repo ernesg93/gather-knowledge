@@ -17,6 +17,7 @@ export async function saveToDrive({ token, account, folder, draft, storage, lock
       const raw = storage.getItem(key);
       if (raw !== JSON.stringify(draft)) return { status: 'stale' };
       let current = JSON.parse(raw);
+      if (Object.hasOwn(current, 'trackingVersion') && current.trackingVersion !== 1) return { status: 'uncertain' };
       const hasRecovery = Object.hasOwn(current, 'drive');
       const content = contentOf(current);
       if (hasRecovery) {
@@ -29,43 +30,65 @@ export async function saveToDrive({ token, account, folder, draft, storage, lock
         if (recovery.account !== account || recovery.folderId !== folder.id) return { status: 'mismatch' };
       } else if (retry) return { status: 'uncertain' };
       const request = (url, init = {}) => fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
-      const verify = async () => {
-        const id = current.drive.id;
+      const verify = async (id = current.drive.id, name = `synapse-prueba-${id}.md`, mimeType = 'text/markdown', expected = content) => {
         const url = `${api}/${encodeURIComponent(id)}`;
         const info = await request(`${url}?fields=id,name,mimeType,parents,trashed`);
         if (!info.ok) return { status: info.status === 404 ? 'retryable' : 'uncertain' };
         const saved = await info.json();
         if (!saved || typeof saved.id !== 'string' || typeof saved.name !== 'string' ||
             typeof saved.mimeType !== 'string' || typeof saved.trashed !== 'boolean' || !Array.isArray(saved.parents)) return { status: 'uncertain' };
-        if (saved.id !== id || saved.name !== `synapse-prueba-${id}.md` || saved.mimeType !== 'text/markdown' || saved.trashed || saved.parents.length !== 1 || saved.parents[0] !== folder.id) return { status: 'conflict' };
+        if (saved.id !== id || saved.name !== name || saved.mimeType !== mimeType || saved.trashed || saved.parents.length !== 1 || saved.parents[0] !== folder.id) return { status: 'conflict' };
         const media = await request(`${url}?alt=media`);
         if (!media.ok) return { status: 'uncertain' };
-        if (await media.text() !== content) return { status: 'conflict' };
+        if (await media.text() !== expected) return { status: 'conflict' };
         return { status: 'verified', id };
       };
-      if (hasRecovery) {
-        const result = await verify();
-        if (!retry || result.status !== 'retryable') return result;
-      } else {
+      let fresh = false;
+      if (!hasRecovery) {
         const generated = await request(`${api}/generateIds?count=1`);
         if (!generated.ok) return { status: 'uncertain' };
         const id = (await generated.json()).ids?.[0];
         if (typeof id !== 'string' || !id) return { status: 'uncertain' };
-        current = { ...current, drive: { id, account, folderId: folder.id, content } };
+        let trackingId;
+        if (current.trackingVersion === 1) {
+          const generatedTracking = await request(`${api}/generateIds?count=1`);
+          if (!generatedTracking.ok) return { status: 'uncertain' };
+          trackingId = (await generatedTracking.json()).ids?.[0];
+          if (typeof trackingId !== 'string' || !trackingId || id === trackingId) return { status: 'uncertain' };
+        }
+        current = { ...current, drive: { id, account, folderId: folder.id, content, ...(trackingId ? { trackingId } : {}) } };
         const next = JSON.stringify(current);
         storage.setItem(key, next);
         if (storage.getItem(key) !== next) return { status: 'uncertain' };
+        fresh = true;
       }
       const id = current.drive.id;
-      const metadata = { id, name: `synapse-prueba-${id}.md`, mimeType: 'text/markdown', parents: [folder.id] };
-      const boundary = `synapse_${crypto.randomUUID()}`;
-      if (content.includes(boundary)) return { status: 'uncertain' };
-      const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: text/markdown; charset=UTF-8\r\n\r\n${content}\r\n--${boundary}--`;
-      try {
-        await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body });
-      } catch { /* A lost response is still followed by verification. */ }
-      const result = await verify();
-      return result.status === 'retryable' ? { status: 'uncertain' } : result;
+      const trackingId = current.drive.trackingId;
+      if ((current.trackingVersion === 1 || Object.hasOwn(current.drive, 'trackingId')) && (typeof trackingId !== 'string' || !trackingId || trackingId === id)) return { status: 'uncertain' };
+      const create = async (fileId, name, mimeType, text) => {
+        const metadata = { id: fileId, name, mimeType, parents: [folder.id] };
+        const boundary = `synapse_${crypto.randomUUID()}`;
+        if (text.includes(boundary)) return false;
+        const body = `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(metadata)}\r\n--${boundary}\r\nContent-Type: ${mimeType}; charset=UTF-8\r\n\r\n${text}\r\n--${boundary}--`;
+        try { await request('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body }); } catch { /* Verify even when the response is lost. */ }
+        return true;
+      };
+      let original = fresh ? { status: 'retryable' } : await verify();
+      if (original.status === 'retryable' && (fresh || retry)) {
+        if (!await create(id, `synapse-prueba-${id}.md`, 'text/markdown', content)) return { status: 'uncertain' };
+        original = await verify();
+        if (original.status === 'retryable') return { status: 'uncertain' };
+      }
+      if (original.status !== 'verified' || !trackingId) return original;
+      const trackingName = `synapse-seguimiento-${id}.json`;
+      const trackingContent = JSON.stringify({ captureId: id, status: 'pending' });
+      let tracking = fresh ? { status: 'retryable' } : await verify(trackingId, trackingName, 'application/json', trackingContent);
+      if (tracking.status === 'retryable' && (fresh || retry)) {
+        if (!await create(trackingId, trackingName, 'application/json', trackingContent)) return { status: 'uncertain' };
+        tracking = await verify(trackingId, trackingName, 'application/json', trackingContent);
+        if (tracking.status === 'retryable') return { status: 'uncertain' };
+      }
+      return tracking.status === 'verified' ? { status: 'verified', id } : tracking;
     });
   } catch {
     return { status: 'uncertain' };
