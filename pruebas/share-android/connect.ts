@@ -2,13 +2,13 @@ import { initializeApp } from 'firebase/app';
 import { browserPopupRedirectResolver, GoogleAuthProvider, inMemoryPersistence, initializeAuth, signInWithPopup } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { openDriveFolderPicker } from '../../src/services/googleDrive.ts';
-import { saveToDrive, finalizeDraft } from './drive.js';
+import { saveToDrive, finalizeDraft, sendBatch } from './drive.js';
 import { bindDrive } from './connect-ui.js';
 
 const scopes = ['https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/drive.metadata.readonly'];
 const auth = initializeAuth(initializeApp(firebaseConfig, 'share-android-test'), { persistence: inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver });
-const elements = Object.fromEntries(['signin', 'folder', 'drive-save', 'drive-retry', 'drive-finalize', 'selection', 'status', 'pending-note'].map(id => [id, document.getElementById(id)!]));
-const draft = (window as unknown as { shareAndroidDraft: { readDraft: () => unknown; showDraft: () => unknown } }).shareAndroidDraft;
+const elements = Object.fromEntries(['signin', 'folder', 'drive-save', 'drive-retry', 'drive-finalize', 'drive-batch', 'selection', 'status', 'pending-note'].map(id => [id, document.getElementById(id)!]));
+const draft = (window as unknown as { shareAndroidDraft: { readDraft: () => unknown; showDraft: () => unknown; showQueue: () => unknown; hasUnsavedCaptureNote: () => boolean } }).shareAndroidDraft;
 
 bindDrive({
   elements,
@@ -22,8 +22,11 @@ bindDrive({
   pick: openDriveFolderPicker,
   save: saveToDrive,
   finalize: finalizeDraft,
+  sendBatch,
   readDraft: draft.readDraft,
   showDraft: draft.showDraft,
+  showQueue: draft.showQueue,
+  hasUnsavedCaptureNote: draft.hasUnsavedCaptureNote,
   storage: localStorage,
   locks: navigator.locks,
   fetch: window.fetch.bind(window),

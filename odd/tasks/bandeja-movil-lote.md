@@ -15,7 +15,7 @@ Primera etapa de captura en teléfono y envío manual a Drive; preservar captura
 ## Tasks
 
 - T1 [S1,S6] Proteger borrador anterior y acumular capturas localmente; ruta: worker; commit: 6d15947 (verificación independiente y revisión nativa aprobadas). Risk: item 1 (datos locales), item 4 (concurrencia).
-- T2 [S2,S3,S6] Advertir posibles duplicados y conservar elección y original; ruta: pendiente; commit: pendiente. Risk: item 1 (datos locales).
+- T2 [S2,S3,S6] Advertir posibles duplicados y conservar elección y original; ruta: worker; commits: 7f5dc03, 6c14ccb (verificación independiente final incompleta). Risk: item 1 (datos locales).
 - T3 [S4,S5,S7] Enviar lote secuencial y recuperar cada resultado; ruta: pendiente; commit: pendiente. Risk: item 1 (datos y Drive), item 4 (concurrencia).
 - T4 [S1-S7] Verificar integración y límites; ruta: pendiente; commit: pendiente. Risk: item 1 y item 4.
 
@@ -23,4 +23,4 @@ Primera etapa de captura en teléfono y envío manual a Drive; preservar captura
 
 - L1: «si, me parece bien» (acepta convertir el plan técnico en tareas y empezar por la protección del borrador existente y la cola local).
 - L2: T1: 73 pruebas, lint y build Android aprobados en árbol vivo; verificador independiente S1 y S6 aprobó 13 pruebas simuladas, con RED de baseline. Sin Drive real ni Android real. Duplicados y lote no implementados en T1.
-- L3: T2: pruebas enfocadas, suite, lint y build pasan; RED del autor afectado por defecto de fixture. Verificador independiente no ejecutó pruebas por falta de commit candidato; verificación pendiente. Sin Drive real ni Android real.
+- L3: T2: pruebas enfocadas, suite, lint y build pasan. Verificador independiente estableció RED y encontró tres casos fallidos; corregidos con pruebas RED/GREEN del autor. La revalidación independiente no se ejecutó porque desapareció el archivo temporal de probes. Revisión nativa aprobada con observación informativa sobre formatos equivalentes de tiempos YouTube. Sin Drive real ni Android real.

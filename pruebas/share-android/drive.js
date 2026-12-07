@@ -103,6 +103,40 @@ async function run({ token, account, folder, draft, storage, locks, fetch, retry
   }
 }
 
+// The queue and the legacy draft share the UI's lock. Keep it across the
+// whole batch; the adapter lets the existing recovery logic operate on one
+// queue entry without ever touching the legacy draft record.
+export async function sendBatch(args) {
+  const { storage, locks } = args;
+  if (!locks || typeof locks.request !== 'function') return { status: 'uncertain' };
+  try {
+    return await locks.request(key, async () => {
+      const queueKey = 'share-android-queue';
+      const raw = storage.getItem(queueKey);
+      const queue = raw === null ? [] : JSON.parse(raw);
+      if (!Array.isArray(queue) || queue.some(item => !item || typeof item.id !== 'string' || !item.id || typeof item.content !== 'string' || typeof item.note !== 'string') || new Set(queue.map(item => item.id)).size !== queue.length) return { status: 'uncertain' };
+      const persist = () => {
+        const value = JSON.stringify(queue);
+        storage.setItem(queueKey, value);
+        if (storage.getItem(queueKey) !== value) throw Error('No se pudo conservar la bandeja');
+      };
+      for (let index = 0; index < queue.length; index++) {
+        if (queue[index].status === 'verified') continue;
+        const itemStorage = {
+          getItem: () => JSON.stringify(queue[index]),
+          setItem: (_key, value) => { queue[index] = JSON.parse(value); persist(); },
+        };
+        const result = await saveToDrive({ ...args, draft: queue[index], storage: itemStorage, locks: { request: async (_name, action) => action() } });
+        queue[index] = { ...queue[index], status: result.status === 'verified' ? 'verified' : ['conflict', 'mismatch', 'stale'].includes(result.status) ? 'error' : 'uncertain' };
+        persist();
+      }
+      return { status: 'complete' };
+    });
+  } catch {
+    return { status: 'uncertain' };
+  }
+}
+
 export function saveToDrive(args) {
   return run(args, false);
 }

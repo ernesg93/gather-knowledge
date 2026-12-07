@@ -41,6 +41,21 @@ test('la bandeja muestra contenido y nota guardados después de recargar', async
   assert.match(reloaded['queue-content'].textContent, /nota asociada/);
 });
 
+test('un envío con identidad protege la nota y muestra estados individuales', async () => {
+  const { store, page, settled } = setup();
+  const view = page('original'); await settled();
+  const queue = JSON.parse(store.getItem(queueKey));
+  queue[0].drive = { id: 'recuperación' }; queue[0].status = 'uncertain';
+  queue.push({ id: '2', content: 'otra', note: 'nota', status: 'verified' });
+  const before = JSON.stringify(queue); store.setItem(queueKey, before);
+  view.note.value = 'no sobrescribir'; await view.save.click();
+  assert.equal(store.getItem(queueKey), before);
+  assert.match(view.status.textContent, /protegido/);
+  const reloaded = page();
+  assert.match(reloaded['queue-content'].textContent, /Resultado incierto/);
+  assert.match(reloaded['queue-content'].textContent, /Verificada en Drive/);
+});
+
 test('sin bloqueo conserva la captura visible y la bandeja anterior', async () => {
   const { store, page } = setup();
   const original = '[{"id":"1","content":"anterior","note":"nota"}]';

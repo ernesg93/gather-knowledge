@@ -1,4 +1,4 @@
-export function bindDrive({ elements: e, login, pick, save, finalize, readDraft, showDraft, storage, locks, fetch, confirm }) {
+export function bindDrive({ elements: e, login, pick, save, finalize, sendBatch, readDraft, showDraft, showQueue, hasUnsavedCaptureNote, storage, locks, fetch, confirm }) {
   let session = null, folder = null, busy = false, retryDraft = null;
   const status = message => { e.status.textContent = message; };
   function refresh() {
@@ -7,6 +7,7 @@ export function bindDrive({ elements: e, login, pick, save, finalize, readDraft,
     e['drive-save'].disabled = busy || !session || !folder;
     e['drive-retry'].disabled = busy || !session || !folder || !retryDraft;
     e['drive-finalize'].disabled = busy || !session || !folder;
+    if (e['drive-batch']) e['drive-batch'].disabled = busy || !session || !folder;
     e.selection.textContent = folder ? `Carpeta de prueba: ${folder.name} (${folder.id}). Cuenta: ${session.uid}` : 'Ninguna carpeta seleccionada.';
   }
   refresh();
@@ -77,6 +78,20 @@ export function bindDrive({ elements: e, login, pick, save, finalize, readDraft,
       showDraft();
       status(result.status === 'finalized' ? 'Borrador local finalizado. La captura sigue pendiente en Drive; no fue procesada.' : 'No se pudo finalizar con seguridad; se conservó el borrador. Revisá la cuenta, carpeta y archivos.');
     } catch { status('Resultado incierto; no se confirmó la finalización del borrador.'); }
+    finally { busy = false; refresh(); }
+  });
+  e['drive-batch']?.addEventListener('click', async () => {
+    if (busy || !session || !folder) return;
+    try {
+      if (hasUnsavedCaptureNote()) { status('Guardá la nota localmente antes de enviar el lote.'); return; }
+    } catch { status('No se pudo leer la bandeja; no se envió el lote.'); return; }
+    if (!confirm(`Se enviará secuencialmente la bandeja a «${folder.name}» (${folder.id}), cuenta ${session.uid}. Los intentos inciertos solo se comprobarán, sin recrearlos. ¿Continuar?`)) return;
+    busy = true; refresh();
+    try {
+      const result = await sendBatch({ token: session.token, account: session.uid, folder, storage, locks, fetch });
+      showQueue();
+      status(result.status === 'complete' ? 'Lote terminado. Revisá el estado de cada captura en la bandeja.' : 'No se pudo completar el lote; revisá cada captura y conservá sus identidades.');
+    } catch { status('Resultado incierto; revisá cada captura y conservá sus identidades.'); }
     finally { busy = false; refresh(); }
   });
   e['drive-save'].addEventListener('click', () => perform(false));

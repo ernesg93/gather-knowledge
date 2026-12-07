@@ -79,7 +79,7 @@ function readQueue() {
 }
 function showQueue(queue) {
   document.querySelector('#queue-content').textContent = queue.length
-    ? queue.map((item, index) => `Captura ${index + 1}:\n${item.content}\nNota:\n${item.note}`).join('\n\n')
+    ? queue.map((item, index) => `Captura ${index + 1} — ${{ verified: 'Verificada en Drive', uncertain: 'Resultado incierto', error: 'Error confirmado' }[item.status] || 'Todavía no enviada'}:\n${item.content}\nNota:\n${item.note}`).join('\n\n')
     : 'No hay capturas en la bandeja local.';
 }
 try { showQueue(readQueue()); } catch { storageError(); }
@@ -131,6 +131,10 @@ function saveCapture(confirmDuplicate = false) {
       if (capturedId) {
         const item = queue.find(entry => entry.id === capturedId);
         if (!item || item.content !== received.value) throw new Error('Captura desactualizada');
+        if (Object.hasOwn(item, 'drive') || item.status === 'verified') {
+          status.textContent = 'La captura tiene un envío protegido; no se modificó su nota.';
+          return;
+        }
         item.note = document.querySelector('#note').value;
       } else {
         const incomingIdentity = identity(received.value);
@@ -217,6 +221,13 @@ if (typeof window !== 'undefined') {
       return draft;
     },
     showDraft,
+    showQueue() { showQueue(readQueue()); },
+    hasUnsavedCaptureNote() {
+      if (!capturedId) return false;
+      const item = readQueue().find(entry => entry.id === capturedId);
+      if (!item) throw new Error('Captura desactualizada');
+      return item.note !== document.querySelector('#note').value;
+    },
   };
 }
 
