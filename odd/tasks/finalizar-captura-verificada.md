@@ -11,7 +11,7 @@ Resolver el bloqueo del borrador con verificación segura y pruebas simuladas; n
 
 ## Tasks
 
-- T1 [S1-S4] Implementar finalización explícita segura y pruebas simuladas; ruta: worker; commit: pendiente. Risk: item 1 (datos locales) e item 4 (concurrencia).
+- T1 [S1-S4] Implementar finalización explícita segura y pruebas simuladas; ruta: worker; commit: 769d2ac (verificación independiente pendiente). Risk: item 1 (datos locales) e item 4 (concurrencia).
 - T2 [S1-S4] Verificar independientemente y revisar la unidad; ruta: verify; commit: pendiente. Risk: item 1 y item 4.
 
 ## Log

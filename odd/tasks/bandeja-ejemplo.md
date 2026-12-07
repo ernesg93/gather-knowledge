@@ -11,7 +11,7 @@ Primera parte independiente de la bandeja acordada; sin publicación ni acceso a
 
 ## Tasks
 
-- T1 [S1-S3] Mostrar bandeja local de ejemplos y acceso sin cuenta, separados de vistas reales; ruta: worker; commit: pendiente. Risk: item 2 (límite de acceso) y item 3 (navegación compartida).
+- T1 [S1-S3] Mostrar bandeja local de ejemplos y acceso sin cuenta, separados de vistas reales; ruta: worker; commit: a25e173 (verificación independiente pendiente). Risk: item 2 (límite de acceso) y item 3 (navegación compartida).
 
 ## Log
 
