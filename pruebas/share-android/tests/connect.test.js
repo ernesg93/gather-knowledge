@@ -16,6 +16,21 @@ function setup() {
   return { el, calls, get refreshes() { return refreshes; }, set session(v) { session = v; }, set choice(v) { choice = v; }, set result(v) { result = v; }, set confirmed(v) { confirmed = v; }, set draft(v) { draft = v; }, set save(v) { save = v; }, deps };
 }
 
+test('error de sesión muestra solo un código conocido, nunca detalles sensibles', async () => {
+  for (const [error, expected] of [
+    [{ code: 'auth/popup-closed-by-user', message: 'token secreto' }, 'No se pudo iniciar sesión; no se confirmó ningún guardado en Drive. Código: auth/popup-closed-by-user'],
+    [{ code: 'auth/token-secreto', message: 'token secreto' }, 'No se pudo iniciar sesión; no se confirmó ningún guardado en Drive.'],
+  ]) {
+    const ids = ['signin', 'folder', 'drive-save', 'drive-retry', 'selection', 'status', 'pending-note'];
+    const elements = Object.fromEntries(ids.map(id => [id, { textContent: '', addEventListener(_, f) { this.click = f; } }]));
+    bindDrive({ elements, login: async () => { throw error; } });
+    await elements.signin.click();
+    assert.equal(elements.status.textContent, expected);
+    assert.equal(elements.folder.disabled, true);
+    assert.equal(elements['drive-save'].disabled, true);
+  }
+});
+
 test('solo un 404 ofrece acción separada y exige confirmación antes de reintentar', async () => {
   const s = setup(); await s.el.signin.click(); await s.el.folder.click();
   s.draft = { id: 'd', content: 'enlace', note: 'nota', drive: { id: 'id' } };

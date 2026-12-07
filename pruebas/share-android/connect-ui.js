@@ -17,7 +17,11 @@ export function bindDrive({ elements: e, login, pick, save, readDraft, showDraft
       if (!result || typeof result.token !== 'string' || !result.token || typeof result.uid !== 'string' || !result.uid) throw Error('sesión incompleta');
       session = result;
       status(`Sesión iniciada: ${session.uid}. Elegí una carpeta de prueba.`);
-    } catch { status('No se pudo iniciar sesión; no se confirmó ningún guardado en Drive.'); }
+    } catch (error) {
+      const knownCodes = ['auth/popup-closed-by-user', 'auth/popup-blocked', 'auth/cancelled-popup-request', 'auth/unauthorized-domain', 'auth/network-request-failed', 'auth/operation-not-allowed', 'auth/internal-error'];
+      const code = knownCodes.includes(error?.code) ? ` Código: ${error.code}` : '';
+      status(`No se pudo iniciar sesión; no se confirmó ningún guardado en Drive.${code}`);
+    }
     finally { busy = false; refresh(); }
   });
   e.folder.addEventListener('click', async () => {
