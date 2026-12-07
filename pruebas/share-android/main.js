@@ -123,6 +123,14 @@ function identity(content) {
   return { key: `web:${url.origin}${url.pathname}${parameters.length && parameters.join('&') ? `?${parameters.join('&')}` : ''}${url.hash}` };
 }
 
+function comparableStart(start) {
+  if (start === 'inicio') return 0n;
+  if (/^\d+$/.test(start)) return BigInt(start);
+  const match = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(start);
+  if (!match || !match[0]) return start;
+  return BigInt(match[1] || 0) * 3600n + BigInt(match[2] || 0) * 60n + BigInt(match[3] || 0);
+}
+
 let warnedMatches = null;
 function saveCapture(confirmDuplicate = false) {
   return withDraftLock(() => {
@@ -143,7 +151,7 @@ function saveCapture(confirmDuplicate = false) {
         if (matches.length && (!confirmDuplicate || fingerprint !== warnedMatches)) {
           warnedMatches = fingerprint;
           const previous = identity(matches[0].content);
-          document.querySelector('#duplicate-detail').textContent = `Posible coincidencia: ${matches[0].content}${incomingIdentity.start && previous.start !== incomingIdentity.start ? `\nInicio anterior: ${previous.start}; inicio recibido: ${incomingIdentity.start}` : ''}`;
+          document.querySelector('#duplicate-detail').textContent = `Posible coincidencia: ${matches[0].content}${incomingIdentity.start && comparableStart(previous.start) !== comparableStart(incomingIdentity.start) ? `\nInicio anterior: ${previous.start}; inicio recibido: ${incomingIdentity.start}` : ''}`;
           document.querySelector('#duplicate').hidden = false;
           return;
         }

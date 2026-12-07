@@ -30,6 +30,22 @@ test('YouTube: advierte mismo video con otro minuto y permite guardar original y
   assert.deepEqual(env.queue().map(({ content, note }) => ({ content, note })), [{ content: 'https://www.youtube.com/watch?v=abcdefghijk&t=10', note: 'nota anterior' }, { content: 'https://youtu.be/abcdefghijk?t=30', note: 'nota nueva' }]);
 });
 
+for (const [previous, incoming] of [
+  ['https://www.youtube.com/watch?v=abcdefghijk&t=60', 'https://youtu.be/abcdefghijk?t=1m'],
+  ['https://www.youtube.com/watch?v=abcdefghijk', 'https://youtu.be/abcdefghijk?t=0'],
+]) {
+  test(`YouTube: tiempos equivalentes no indican inicio distinto: ${previous} / ${incoming}`, async () => {
+    const env = setup([entry(previous)]), view = env.page(incoming); await env.settled();
+    assert.deepEqual(env.queue(), [entry(previous)]);
+    assert.equal(view.duplicate.hidden, false);
+    assert.equal(view['duplicate-detail'].textContent, `Posible coincidencia: ${previous}`);
+    view.note.value = 'nota nueva'; await view['duplicate-save'].click();
+    assert.deepEqual(env.queue().map(({ content, note }) => ({ content, note })), [
+      { content: previous, note: 'nota anterior' }, { content: incoming, note: 'nota nueva' },
+    ]);
+  });
+}
+
 test('cancelar conserva bandeja y borrador y no guarda al reintentar sin elección', async () => {
   const env = setup([entry('https://example.com/article')]);
   const legacy = JSON.stringify({ id: 'draft', content: 'original', note: 'nota', drive: { id: 'drive' } }); env.storage.setItem('share-android-draft', legacy);
