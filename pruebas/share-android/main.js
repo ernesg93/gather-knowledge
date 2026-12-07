@@ -102,7 +102,7 @@ function identity(content) {
     else id = /^\/(?:shorts|embed)\/([\w-]{11})\/?$/.exec(path)?.[1];
     if (!id || !/^[\w-]{11}$/.test(id) || url.searchParams.getAll('t').length > 1 || url.searchParams.getAll('start').length > 1) return null;
     const fragmentStart = new URLSearchParams(url.hash.slice(1)).get('t');
-    return { key: `youtube:${id}`, start: url.searchParams.get('t') || url.searchParams.get('start') || fragmentStart || 'inicio' };
+    return { key: `youtube:${id}`, start: url.searchParams.get('t') || url.searchParams.get('start') || fragmentStart || null };
   }
   if (host === 'instagram.com') {
     match = /^\/(p|reel)\/([\w-]+)\/?$/.exec(path);
@@ -124,7 +124,7 @@ function identity(content) {
 }
 
 function comparableStart(start) {
-  if (start === 'inicio') return 0n;
+  if (start === null) return 0n;
   if (/^\d+$/.test(start)) return BigInt(start);
   const match = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(start);
   if (!match || !match[0]) return start;
@@ -151,7 +151,7 @@ function saveCapture(confirmDuplicate = false) {
         if (matches.length && (!confirmDuplicate || fingerprint !== warnedMatches)) {
           warnedMatches = fingerprint;
           const previous = identity(matches[0].content);
-          document.querySelector('#duplicate-detail').textContent = `Posible coincidencia: ${matches[0].content}${incomingIdentity.start && comparableStart(previous.start) !== comparableStart(incomingIdentity.start) ? `\nInicio anterior: ${previous.start}; inicio recibido: ${incomingIdentity.start}` : ''}`;
+          document.querySelector('#duplicate-detail').textContent = `Posible coincidencia: ${matches[0].content}${incomingIdentity.start !== undefined && comparableStart(previous.start) !== comparableStart(incomingIdentity.start) ? `\nInicio anterior: ${previous.start ?? 'inicio'}; inicio recibido: ${incomingIdentity.start ?? 'inicio'}` : ''}`;
           document.querySelector('#duplicate').hidden = false;
           return;
         }

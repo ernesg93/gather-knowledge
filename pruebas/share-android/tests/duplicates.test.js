@@ -46,6 +46,21 @@ for (const [previous, incoming] of [
   });
 }
 
+for (const [previousTime, incomingTime] of [['inicio', '0'], ['0', 'inicio']]) {
+  test(`YouTube: inicio literal y cero conservan aviso: ${previousTime} / ${incomingTime}`, async () => {
+    const previous = `https://www.youtube.com/watch?v=abcdefghijk&t=${previousTime}`;
+    const incoming = `https://youtu.be/abcdefghijk?t=${incomingTime}`;
+    const env = setup([entry(previous)]), view = env.page(incoming); await env.settled();
+    assert.deepEqual(env.queue(), [entry(previous)]);
+    assert.equal(view.duplicate.hidden, false);
+    assert.equal(view['duplicate-detail'].textContent, `Posible coincidencia: ${previous}\nInicio anterior: ${previousTime}; inicio recibido: ${incomingTime}`);
+    view.note.value = 'nota nueva'; await view['duplicate-save'].click();
+    assert.deepEqual(env.queue().map(({ content, note }) => ({ content, note })), [
+      { content: previous, note: 'nota anterior' }, { content: incoming, note: 'nota nueva' },
+    ]);
+  });
+}
+
 test('cancelar conserva bandeja y borrador y no guarda al reintentar sin elección', async () => {
   const env = setup([entry('https://example.com/article')]);
   const legacy = JSON.stringify({ id: 'draft', content: 'original', note: 'nota', drive: { id: 'drive' } }); env.storage.setItem('share-android-draft', legacy);
