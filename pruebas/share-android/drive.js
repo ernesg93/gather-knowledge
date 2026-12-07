@@ -7,7 +7,8 @@ function contentOf(draft) {
 
 // The caller supplies an authenticated account and an explicitly selected folder.
 // The lock and storage must be the same ones used by the local draft UI.
-export async function saveToDrive({ token, account, folder, draft, storage, locks, fetch, retry = false }) {
+async function run({ token, account, folder, draft, storage, locks, fetch, retry = false }, finalize) {
+  if (finalize) retry = false;
   if (typeof token !== 'string' || !token || typeof account !== 'string' || !account ||
       !folder || typeof folder.id !== 'string' || !folder.id || !draft ||
       typeof draft.id !== 'string' || !draft.id || typeof draft.content !== 'string' ||
@@ -28,7 +29,8 @@ export async function saveToDrive({ token, account, folder, draft, storage, lock
             typeof recovery.folderId !== 'string' || !recovery.folderId ||
             recovery.content !== content) return { status: 'uncertain' };
         if (recovery.account !== account || recovery.folderId !== folder.id) return { status: 'mismatch' };
-      } else if (retry) return { status: 'uncertain' };
+      } else if (retry || finalize) return { status: 'uncertain' };
+      if (finalize && (typeof current.drive.trackingId !== 'string' || !current.drive.trackingId || current.drive.trackingId === current.drive.id)) return { status: 'uncertain' };
       const request = (url, init = {}) => fetch(url, { ...init, headers: { ...init.headers, Authorization: `Bearer ${token}` } });
       const verify = async (id = current.drive.id, name = `synapse-prueba-${id}.md`, mimeType = 'text/markdown', expected = content) => {
         const url = `${api}/${encodeURIComponent(id)}`;
@@ -88,9 +90,23 @@ export async function saveToDrive({ token, account, folder, draft, storage, lock
         tracking = await verify(trackingId, trackingName, 'application/json', trackingContent);
         if (tracking.status === 'retryable') return { status: 'uncertain' };
       }
-      return tracking.status === 'verified' ? { status: 'verified', id } : tracking;
+      if (tracking.status !== 'verified') return tracking;
+      if (finalize) {
+        if (storage.getItem(key) !== raw) return { status: 'stale' };
+        storage.removeItem(key);
+        return { status: 'finalized', id };
+      }
+      return { status: 'verified', id };
     });
   } catch {
     return { status: 'uncertain' };
   }
+}
+
+export function saveToDrive(args) {
+  return run(args, false);
+}
+
+export function finalizeDraft(args) {
+  return run(args, true);
 }

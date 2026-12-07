@@ -5,23 +5,33 @@ import { bindDrive } from '../connect-ui.js';
 import { saveToDrive } from '../drive.js';
 
 function setup() {
-  const ids = ['signin', 'folder', 'drive-save', 'drive-retry', 'selection', 'status', 'pending-note'];
+  const ids = ['signin', 'folder', 'drive-save', 'drive-retry', 'drive-finalize', 'selection', 'status', 'pending-note'];
   const el = Object.fromEntries(ids.map(id => [id, { textContent: '', value: '', disabled: false, addEventListener(_, f) { this.click = f; } }]));
   let draft = { id: 'd', content: 'enlace', note: 'nota' }, session = { token: 'secreto', uid: 'cuenta' }, choice = { id: 'f', name: 'Prueba' }, result = { status: 'verified', id: 'archivo' }, confirmed = true;
   let calls = [], refreshes = 0;
   let save = async args => { calls.push(['save', args]); return result; };
   el['pending-note'].value = 'nota';
-  const deps = { elements: el, login: async () => session, pick: async token => { calls.push(['pick', token]); return choice; }, save: args => save(args), readDraft: () => draft, showDraft: () => { refreshes++; }, storage: {}, locks: {}, fetch: () => {}, confirm: () => confirmed };
+  const deps = { elements: el, finalize: async args => { calls.push(['finalize', args]); return { status: 'finalized' }; }, login: async () => session, pick: async token => { calls.push(['pick', token]); return choice; }, save: args => save(args), readDraft: () => draft, showDraft: () => { refreshes++; }, storage: {}, locks: {}, fetch: () => {}, confirm: () => confirmed };
   bindDrive(deps);
   return { el, calls, get refreshes() { return refreshes; }, set session(v) { session = v; }, set choice(v) { choice = v; }, set result(v) { result = v; }, set confirmed(v) { confirmed = v; }, set draft(v) { draft = v; }, set save(v) { save = v; }, deps };
 }
+
+test('finalizar requiere confirmación explícita y comunica que sigue pendiente', async () => {
+  const s = setup(); await s.el.signin.click(); await s.el.folder.click();
+  s.draft = { id: 'd', content: 'enlace', note: 'nota', drive: { id: 'id', trackingId: 'tracking' } };
+  s.confirmed = false; await s.el['drive-finalize'].click();
+  assert.equal(s.calls.filter(c => c[0] === 'finalize').length, 0);
+  s.confirmed = true; await s.el['drive-finalize'].click();
+  assert.equal(s.calls.filter(c => c[0] === 'finalize').length, 1);
+  assert.match(s.el.status.textContent, /pendiente/i);
+});
 
 test('error de sesión muestra solo un código conocido, nunca detalles sensibles', async () => {
   for (const [error, expected] of [
     [{ code: 'auth/popup-closed-by-user', message: 'token secreto' }, 'No se pudo iniciar sesión; no se confirmó ningún guardado en Drive. Código: auth/popup-closed-by-user'],
     [{ code: 'auth/token-secreto', message: 'token secreto' }, 'No se pudo iniciar sesión; no se confirmó ningún guardado en Drive.'],
   ]) {
-    const ids = ['signin', 'folder', 'drive-save', 'drive-retry', 'selection', 'status', 'pending-note'];
+    const ids = ['signin', 'folder', 'drive-save', 'drive-retry', 'drive-finalize', 'selection', 'status', 'pending-note'];
     const elements = Object.fromEntries(ids.map(id => [id, { textContent: '', addEventListener(_, f) { this.click = f; } }]));
     bindDrive({ elements, login: async () => { throw error; } });
     await elements.signin.click();

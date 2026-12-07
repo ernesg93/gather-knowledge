@@ -1,4 +1,4 @@
-export function bindDrive({ elements: e, login, pick, save, readDraft, showDraft, storage, locks, fetch, confirm }) {
+export function bindDrive({ elements: e, login, pick, save, finalize, readDraft, showDraft, storage, locks, fetch, confirm }) {
   let session = null, folder = null, busy = false, retryDraft = null;
   const status = message => { e.status.textContent = message; };
   function refresh() {
@@ -6,6 +6,7 @@ export function bindDrive({ elements: e, login, pick, save, readDraft, showDraft
     e.folder.disabled = busy || !session;
     e['drive-save'].disabled = busy || !session || !folder;
     e['drive-retry'].disabled = busy || !session || !folder || !retryDraft;
+    e['drive-finalize'].disabled = busy || !session || !folder;
     e.selection.textContent = folder ? `Carpeta de prueba: ${folder.name} (${folder.id}). Cuenta: ${session.uid}` : 'Ninguna carpeta seleccionada.';
   }
   refresh();
@@ -64,6 +65,20 @@ export function bindDrive({ elements: e, login, pick, save, readDraft, showDraft
     }
     finally { busy = false; refresh(); }
   }
+  e['drive-finalize'].addEventListener('click', async () => {
+    if (busy || !session || !folder) return;
+    let draft;
+    try { draft = readDraft(); } catch { status('No se pudo leer el borrador; se conserva.'); return; }
+    if (!draft?.drive || e['pending-note'].value !== draft.note) { status('No hay un intento de recuperación válido para finalizar.'); return; }
+    if (!confirm(`Se volverán a comprobar la ficha y su seguimiento en «${folder.name}» (${folder.id}), cuenta ${session.uid}. Si coinciden, se quitará el borrador local; en Drive seguirá pendiente, sin procesar. ¿Finalizar?`)) return;
+    busy = true; retryDraft = null; refresh();
+    try {
+      const result = await finalize({ token: session.token, account: session.uid, folder, draft, storage, locks, fetch });
+      showDraft();
+      status(result.status === 'finalized' ? 'Borrador local finalizado. La captura sigue pendiente en Drive; no fue procesada.' : 'No se pudo finalizar con seguridad; se conservó el borrador. Revisá la cuenta, carpeta y archivos.');
+    } catch { status('Resultado incierto; no se confirmó la finalización del borrador.'); }
+    finally { busy = false; refresh(); }
+  });
   e['drive-save'].addEventListener('click', () => perform(false));
   e['drive-retry'].addEventListener('click', () => perform(true));
 }

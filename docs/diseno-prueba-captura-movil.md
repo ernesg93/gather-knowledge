@@ -57,6 +57,10 @@ La interfaz conecta el módulo mediante Firebase con persistencia en memoria y e
 
 La ruta de desarrollo es `/pruebas/share-android/` en el servidor Vite del proyecto. Desde la raíz, `npm run build:share-android` compila el prototipo y sus imports de Firebase y TypeScript en `pruebas/share-android/dist/`, separada del build principal. El comando reemplaza el contenido de esa salida generada; no guardar allí trabajo propio. Firebase Hosting está configurado para servir solamente esa carpeta, no las fuentes ni las pruebas. El build no publica ni accede a ninguna cuenta. No se validaron OAuth, Picker, Android ni el hosting desplegado; no hay autorización para cuentas reales o despliegue.
 
+### Finalización local explícita
+
+Tras seleccionar la misma cuenta y carpeta, «Finalizar captura anterior verificada» pide confirmación y vuelve a comprobar bajo el bloqueo la ficha y el seguimiento pendiente. Solo si ambos coinciden y el borrador sigue intacto elimina el borrador local; no escribe en Drive ni marca la captura como procesada. Un intento antiguo sin identidad de seguimiento no puede finalizarse por esta vía. Los errores, conflictos o cambios conservan el borrador. Las comprobaciones no impiden cambios externos posteriores ni protegen frente a la pérdida del almacenamiento local.
+
 ## Propuesta pendiente: reintento explícito con el mismo ID
 
 El recorrido descrito a continuación está implementado para pruebas locales simuladas; no se ha validado con Drive real ni en Android. El objetivo es dar una salida humana a un intento incierto sin generar otro ID ni tratar un `404` como prueba de ausencia.
