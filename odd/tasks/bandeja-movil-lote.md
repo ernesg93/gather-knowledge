@@ -15,11 +15,11 @@ Primera etapa de captura en teléfono y envío manual a Drive; preservar captura
 ## Tasks
 
 - T1 [S1,S6] Proteger borrador anterior y acumular capturas localmente; ruta: worker; commit: 6d15947 (verificación independiente y revisión nativa aprobadas). Risk: item 1 (datos locales), item 4 (concurrencia).
-- T2 [S2,S3,S6] Advertir posibles duplicados y conservar elección y original; ruta: worker; commits: 7f5dc03, 6c14ccb (verificación independiente final incompleta). Risk: item 1 (datos locales).
-- T3 [S4,S5,S7] Enviar lote secuencial y recuperar cada resultado; ruta: worker; commit: f912122 (verificación independiente y revisión nativa aprobadas; limitación de bloqueo). Risk: item 1 (datos y Drive), item 4 (concurrencia).
-- T4 [S1-S7] Verificar integración y límites; ruta: verify; commit: pendiente. Risk: item 1 y item 4.
-- T5 [S1,S4-S7] Evitar pérdida de capturas entrantes durante espera de red del lote; ruta: worker; commit: 5d79fed (revisión nativa aprobada; revalidación independiente incompleta). Risk: item 1 y item 4.
-- T6 [S3,S6] Comparar tiempos equivalentes de YouTube sin afirmar diferencias inexistentes; ruta: worker; commit: pendiente. Risk: item 3 (comparador compartido).
+- T2 [S2,S3,S6] Advertir posibles duplicados y conservar elección y original; ruta: worker; commits: 7f5dc03, 6c14ccb (verificación independiente y revisión nativa aprobadas). Risk: item 1 (datos locales).
+- T3 [S4,S5,S7] Enviar lote secuencial y recuperar cada resultado; ruta: worker; commit: f912122 (verificación independiente y revisión nativa aprobadas). Risk: item 1 (datos y Drive), item 4 (concurrencia).
+- T4 [S1-S7] Verificar integración y límites; ruta: verify; commits: f912122, 5d79fed (verificación simulada; sin Android ni Drive real). Risk: item 1 y item 4.
+- T5 [S1,S4-S7] Evitar pérdida de capturas entrantes durante espera de red del lote; ruta: worker; commit: 5d79fed (verificación independiente y revisión nativa aprobadas). Risk: item 1 y item 4.
+- T6 [S3,S6] Comparar tiempos equivalentes de YouTube sin afirmar diferencias inexistentes; ruta: worker; commits: 4949727, 9e91c4e (verificación independiente y revisión nativa aprobadas). Risk: item 3 (comparador compartido).
 
 ## Log
 
@@ -30,3 +30,4 @@ Primera etapa de captura en teléfono y envío manual a Drive; preservar captura
 - L5: Verificador de integración reprodujo incumplimiento S1: captura entrante espera bloqueo durante red y se pierde al cerrar su página; cuatro pruebas integradas adicionales pasaron. «continuamos?» autoriza continuar con el objetivo.
 - L6: T5: commit 5d79fed, pruebas enfocadas, suite, lint y build aprobados; revisión nativa aprobada. Revalidación independiente no ejecutada: desaparecieron los probes temporales originales. No probado en Android o Drive real.
 - L7: «seguimos?»; revisión nativa T2 observó aviso de diferencia para tiempos equivalentes como t=60 y t=1m, o ausencia y t=0.
+- L8: T2: recuperados probes originales con SHA-256 verificado; 39/39 pasaron en 6c14ccb. T5/T4: probes originales recuperados; soporte de bloqueos corregido para nombres independientes conservando aserciones: baseline RED, 5d79fed GREEN, integración 4/4. T6: 4949727 y 9e91c4e; 37/37 pruebas independientes, revisión nativa aprobada. Suite final 92/92, lint y build Android aprobados en árbol vivo. No probado en Android ni Drive real; no publicado.
