@@ -35,7 +35,14 @@ test('el build aislado conserva el POST y publica solo el artefacto necesario', 
   const bundle = await Promise.all((await readdir(new URL('assets/', output))).map(name => readFile(new URL(`assets/${name}`, output), 'utf8')));
   assert.ok(bundle.some(contents => contents.includes('serviceWorker') && contents.includes('share-android-draft')));
   assert.ok(bundle.some(contents => contents.includes('firebase')));
-  const manifest = JSON.parse(await readFile(new URL('manifest.webmanifest', output), 'utf8'));
+  const manifestLink = html.match(/<link\s+rel="manifest"\s+href="([^"]+)"/);
+  assert.ok(manifestLink, 'la página compilada debe enlazar el manifiesto');
+  const manifestUrl = new URL(manifestLink[1], output);
+  const manifest = JSON.parse(await readFile(manifestUrl, 'utf8'));
+  assert.equal(new URL(manifest.start_url, manifestUrl).href, new URL('index.html', output).href);
+  assert.equal(new URL(manifest.scope, manifestUrl).href, output.href);
+  for (const icon of manifest.icons) await readFile(new URL(icon.src, manifestUrl));
+  assert.equal(new URL(manifest.share_target.action, manifestUrl).href, new URL('share', output).href);
   assert.equal(manifest.share_target.method, 'POST');
   assert.equal(manifest.share_target.action, './share');
   let handler, result;
