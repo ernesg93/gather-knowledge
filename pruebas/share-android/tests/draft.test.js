@@ -15,7 +15,7 @@ function locks() {
   return { request(name, callback) { const result = tail.then(callback); tail = result.catch(() => {}); return result; } };
 }
 function page(store, lock, content) {
-  const elements = Object.fromEntries(['status', 'pending', 'pending-content', 'pending-note', 'incoming', 'shared', 'note', 'save', 'save-note', 'discard'].map(id => [id, { hidden: false, value: '', textContent: '', addEventListener(_, fn) { this.click = fn; } }]));
+  const elements = Object.fromEntries(['status', 'pending', 'pending-content', 'pending-note', 'incoming', 'shared', 'note', 'save', 'save-note', 'discard', 'queue-content'].map(id => [id, { hidden: false, value: '', textContent: '', addEventListener(_, fn) { this.click = fn; } }]));
   const received = content === undefined ? null : { value: content };
   const document = { querySelector(selector) { return selector === '#received' ? received : elements[selector.slice(1)]; } };
   vm.runInNewContext(source, { document, localStorage: store, navigator: lock ? { locks: lock } : {}, crypto: { randomUUID: () => Math.random().toString() } });
@@ -115,8 +115,8 @@ test('sin bloqueo se conserva un intento de recuperación y se indica incertidum
 
 test('un pendiente sin identidad de recuperación permite editar la nota', async () => {
   const store = storage(), lock = locks();
-  const view = page(store, lock, 'enlace');
-  await view.save.click();
+  store.setItem(key, JSON.stringify({ id: 'captura', content: 'enlace', note: '' }));
+  const view = page(store, lock);
   assert.equal(view['pending-note'].disabled, false);
   view['pending-note'].value = 'nota actualizada';
   await view['save-note'].click();
@@ -133,23 +133,25 @@ test('sin bloqueo seguro no modifica el borrador ni oculta el contenido', async 
   assert.match(view.status.textContent, /no se pudo|no está disponible/i);
 });
 
-test('dos capturas concurrentes no reemplazan el borrador', async () => {
+test('dos capturas concurrentes no reemplazan el borrador anterior', async () => {
   const store = storage(), lock = locks();
+  const original = JSON.stringify({ id: 'viejo', content: 'original', note: 'nota' });
+  store.setItem(key, original);
   const a = page(store, lock, 'primera'), b = page(store, lock, 'segunda');
   await Promise.all([a.save.click(), b.save.click()]);
-  assert.equal(JSON.parse(store.getItem(key)).content, 'primera');
+  assert.equal(store.getItem(key), original);
+  assert.deepEqual(JSON.parse(store.getItem('share-android-queue')).map(item => item.content), ['primera', 'segunda']);
   assert.equal(b.incoming.hidden, false);
-  assert.match(b.status.textContent, /ya existe/i);
 });
 
 test('una vista antigua no cambia ni descarta un borrador reemplazado', async () => {
   const store = storage(), lock = locks();
-  const first = page(store, lock, 'primera');
-  await first.save.click();
+  store.setItem(key, JSON.stringify({ id: 'primera', content: 'primera', note: '' }));
+  const first = page(store, lock);
   const stale = page(store, lock);
   await first.discard.click();
-  const second = page(store, lock, 'segunda');
-  await second.save.click();
+  assert.equal(store.getItem(key), null);
+  store.setItem(key, JSON.stringify({ id: 'segunda', content: 'segunda', note: '' }));
   const before = store.getItem(key);
   stale['pending-note'].value = 'nota antigua';
   await stale['save-note'].click();
@@ -173,8 +175,7 @@ test('fallo de almacenamiento conserva visible la captura y la nota', async () =
 
 test('sin bloqueo no modifica ni descarta un pendiente', async () => {
   const store = storage(), lock = locks();
-  const view = page(store, lock, 'primera');
-  await view.save.click();
+  store.setItem(key, JSON.stringify({ id: 'primera', content: 'primera', note: '' }));
   const before = store.getItem(key);
   const unsafe = page(store, null);
   unsafe['pending-note'].value = 'otra';
@@ -184,11 +185,12 @@ test('sin bloqueo no modifica ni descarta un pendiente', async () => {
   assert.equal(store.getItem(key), before);
 });
 
-test('guarda y recupera nota opcional', async () => {
+test('guarda y recupera nota opcional del borrador anterior', async () => {
   const store = storage(), lock = locks();
-  const view = page(store, lock, 'text: https://example.test/a');
-  view.note.value = 'nota ficticia';
-  await view.save.click();
+  store.setItem(key, JSON.stringify({ id: 'captura', content: 'text: https://example.test/a', note: '', trackingVersion: 1 }));
+  const view = page(store, lock);
+  view['pending-note'].value = 'nota ficticia';
+  await view['save-note'].click();
   assert.equal(JSON.parse(store.getItem(key)).trackingVersion, 1);
   const recovered = page(store, lock);
   assert.equal(recovered['pending-content'].textContent, 'text: https://example.test/a');

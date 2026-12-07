@@ -1,0 +1,68 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import vm from 'node:vm';
+
+const source = await readFile(new URL('../main.js', import.meta.url), 'utf8');
+const legacyKey = 'share-android-draft', queueKey = 'share-android-queue';
+function setup() {
+  const data = new Map();
+  const store = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key) };
+  let tail = Promise.resolve();
+  const locks = { request(_name, action) { const result = tail.then(action); tail = result.catch(() => {}); return result; } };
+  function page(content, lock = locks) {
+    const ids = ['status', 'pending', 'pending-content', 'pending-note', 'incoming', 'shared', 'note', 'save', 'save-note', 'discard', 'queue-content'];
+    const elements = Object.fromEntries(ids.map(id => [id, { hidden: false, value: '', textContent: '', addEventListener(_event, fn) { this.click = fn; } }]));
+    const document = { querySelector: selector => selector === '#received' ? (content === undefined ? null : { value: content }) : elements[selector.slice(1)] };
+    vm.runInNewContext(source, { document, localStorage: store, navigator: lock ? { locks: lock } : {}, crypto: { randomUUID: () => Math.random().toString() } });
+    return elements;
+  }
+  return { store, page, settled: () => tail };
+}
+
+test('cada captura se acumula automáticamente bajo el bloqueo sin alterar la identidad anterior', async () => {
+  const { store, page, settled } = setup();
+  const original = JSON.stringify({ id: 'viejo', content: 'original', note: 'nota', drive: { id: 'recuperación' } });
+  store.setItem(legacyKey, original);
+  page('primera'); page('segunda');
+  await settled();
+  assert.equal(store.getItem(legacyKey), original);
+  assert.deepEqual(JSON.parse(store.getItem(queueKey)).map(({ content, note }) => ({ content, note })), [{ content: 'primera', note: '' }, { content: 'segunda', note: '' }]);
+});
+
+test('la bandeja muestra contenido y nota guardados después de recargar', async () => {
+  const { page, settled } = setup();
+  const view = page('text: https://example.test/?a=1&b=2');
+  await settled();
+  view.note.value = 'nota asociada';
+  await view.save.click();
+  const reloaded = page();
+  assert.match(reloaded['queue-content'].textContent, /text: https:\/\/example\.test\/\?a=1&b=2/);
+  assert.match(reloaded['queue-content'].textContent, /nota asociada/);
+});
+
+test('sin bloqueo conserva la captura visible y la bandeja anterior', async () => {
+  const { store, page } = setup();
+  const original = '[{"id":"1","content":"anterior","note":"nota"}]';
+  store.setItem(queueKey, original);
+  const view = page('nuevo', null);
+  await view.save.click();
+  assert.equal(store.getItem(queueKey), original);
+  assert.equal(view.incoming.hidden, false);
+  assert.equal(view.shared.textContent, 'nuevo');
+  assert.match(view.status.textContent, /bloqueo seguro/);
+});
+
+test('fallo local conserva contenido y permite reintentar sin modificar registros anteriores', async () => {
+  const { store, page, settled } = setup();
+  const original = '[{"id":"1","content":"anterior","note":"nota"}]';
+  store.setItem(queueKey, original);
+  const write = store.setItem; store.setItem = () => { throw new Error('cuota'); };
+  const view = page('nuevo'); await settled();
+  assert.equal(store.getItem(queueKey), original);
+  assert.equal(view.incoming.hidden, false);
+  assert.equal(view.shared.textContent, 'nuevo');
+  view.note.value = 'nota nueva'; store.setItem = write;
+  await view.save.click();
+  assert.deepEqual(JSON.parse(store.getItem(queueKey)).map(({ content, note }) => ({ content, note })), [{ content: 'anterior', note: 'nota' }, { content: 'nuevo', note: 'nota nueva' }]);
+});

@@ -1,0 +1,25 @@
+# Bandeja móvil y envío por lotes
+
+Primera etapa de captura en teléfono y envío manual a Drive; preservar capturas y evitar confirmaciones falsas.
+
+## Specs
+
+- S1: «Acumularlos automáticamente»; «Cada enlace compartido se agrega a una bandeja local sin finalizar el anterior.»
+- S2: «Avisar y dejar elegir»; «Mostrar que ya existe y permitir guardarlo otra vez si querés.»
+- S3: «YouTube, Facebook, Instagram y artículos web»; «si, que se avise» (mismo video de YouTube desde otro minuto).
+- S4: «acumular localmente y enviar el lote manualmente a Drive como primera etapa».
+- S5: «Verificada en Drive: se marca como guardada; no vuelve a enviarse en el próximo intento.» «Todavía no enviada: permanece pendiente en el teléfono.» «Resultado incierto: conserva su identidad de envío y se muestra aparte.» «Error confirmado: permanece pendiente».
+- S6: «Mantener el borrador antiguo y su identidad de recuperación sin borrarlos ni migrarlos automáticamente.» «Conservar cada enlace original y la nota asociada.»
+- S7: «envío secuencial»; «Una falla no debe presentar todo el lote como guardado.»
+
+## Tasks
+
+- T1 [S1,S6] Proteger borrador anterior y acumular capturas localmente; ruta: worker; commit: pendiente. Risk: item 1 (datos locales), item 4 (concurrencia).
+- T2 [S2,S3,S6] Advertir posibles duplicados y conservar elección y original; ruta: pendiente; commit: pendiente. Risk: item 1 (datos locales).
+- T3 [S4,S5,S7] Enviar lote secuencial y recuperar cada resultado; ruta: pendiente; commit: pendiente. Risk: item 1 (datos y Drive), item 4 (concurrencia).
+- T4 [S1-S7] Verificar integración y límites; ruta: pendiente; commit: pendiente. Risk: item 1 y item 4.
+
+## Log
+
+- L1: «si, me parece bien» (acepta convertir el plan técnico en tareas y empezar por la protección del borrador existente y la cola local).
+- L2: T1: 73 pruebas, lint y build Android aprobados en árbol vivo; verificador independiente S1 y S6 aprobó 13 pruebas simuladas, con RED de baseline. Sin Drive real ni Android real. Duplicados y lote no implementados en T1.

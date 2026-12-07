@@ -69,23 +69,51 @@ async function withDraftLock(action) {
   }
 }
 
-document.querySelector('#save').addEventListener('click', () => withDraftLock(() => {
-  try {
-    if (readDraft()) {
-      const draft = showDraft();
-      if (!hasRecovery(draft)) status.textContent = 'Ya existe un borrador pendiente. Revisalo o descartalo antes de guardar otro; no se guardó en Drive.';
-      return;
+const queueKey = 'share-android-queue';
+let capturedId = null;
+function readQueue() {
+  const raw = localStorage.getItem(queueKey);
+  const queue = raw === null ? [] : JSON.parse(raw);
+  if (!Array.isArray(queue) || queue.some(item => !item || typeof item.id !== 'string' || typeof item.content !== 'string' || typeof item.note !== 'string')) throw new Error('Bandeja inválida');
+  return queue;
+}
+function showQueue(queue) {
+  document.querySelector('#queue-content').textContent = queue.length
+    ? queue.map((item, index) => `Captura ${index + 1}:\n${item.content}\nNota:\n${item.note}`).join('\n\n')
+    : 'No hay capturas en la bandeja local.';
+}
+try { showQueue(readQueue()); } catch { storageError(); }
+
+function saveCapture() {
+  return withDraftLock(() => {
+    try {
+      const queue = readQueue();
+      if (capturedId) {
+        const item = queue.find(entry => entry.id === capturedId);
+        if (!item || item.content !== received.value) throw new Error('Captura desactualizada');
+        item.note = document.querySelector('#note').value;
+      } else {
+        const item = { id: crypto.randomUUID(), content: received.value, note: document.querySelector('#note').value };
+        queue.push(item);
+        localStorage.setItem(queueKey, JSON.stringify(queue));
+        capturedId = item.id;
+        showQueue(queue);
+        status.textContent = 'Captura guardada localmente; no se guardó en Drive.';
+        if (hasRecovery(readDraft())) recoveryStatus();
+        return;
+      }
+      localStorage.setItem(queueKey, JSON.stringify(queue));
+      showQueue(queue);
+      status.textContent = 'Nota guardada localmente; no se guardó en Drive.';
+      if (hasRecovery(readDraft())) recoveryStatus();
+    } catch {
+      storageError();
     }
-    localStorage.setItem(key, JSON.stringify({
-      id: crypto.randomUUID(), content: received.value, note: document.querySelector('#note').value, trackingVersion: 1,
-    }));
-    showDraft();
-    incoming.hidden = true;
-    status.textContent = 'Borrador guardado localmente en este navegador; no se guardó en Drive.';
-  } catch {
-    storageError();
-  }
-}));
+  });
+}
+
+document.querySelector('#save').addEventListener('click', saveCapture);
+if (received) saveCapture();
 
 function currentDisplayedDraft() {
   const draft = readDraft();

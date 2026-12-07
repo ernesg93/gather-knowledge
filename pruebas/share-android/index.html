@@ -29,11 +29,16 @@
       <button id="save-note" type="button">Guardar nota localmente</button>
       <button id="discard" type="button">Descartar borrador local</button>
     </section>
+    <section aria-labelledby="queue-title">
+      <h2 id="queue-title">Bandeja local</h2>
+      <p>Estas capturas no se envían a Drive. La prueba de Drive usa solo el borrador anterior.</p>
+      <pre id="queue-content"></pre>
+    </section>
     <section id="incoming" hidden>
       <h2>Contenido recibido</h2>
       <pre id="shared"></pre>
       <label>Nota opcional <textarea id="note"></textarea></label>
-      <button id="save" type="button">Guardar borrador local</button>
+      <button id="save" type="button">Guardar nota o reintentar captura local</button>
     </section>
   </main>
   <!-- share-content -->
