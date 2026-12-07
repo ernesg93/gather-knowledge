@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { ExampleInboxPreview } from './ExampleInboxView';
 import {
   ArrowRight,
   BookOpen,
@@ -413,6 +414,8 @@ export function LandingPageView({
                   en páginas Markdown interconectadas dentro de tu propia carpeta de Google Drive,
                   compatibles con Obsidian y exportables por ámbitos a NotebookLM.
                 </p>
+
+                <ExampleInboxPreview />
 
                 <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">
                   <button

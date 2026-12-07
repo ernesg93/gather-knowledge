@@ -1,4 +1,5 @@
 import type { User } from 'firebase/auth';
+import { ExampleInboxPreview } from './ExampleInboxView';
 import {
   BookOpen,
   FolderOpen,
@@ -83,6 +84,7 @@ export function DriveSetupView({
     <div className="min-h-screen overflow-x-hidden bg-slate-50 px-4 py-6 text-slate-900 sm:px-6 sm:py-12 dark:bg-slate-950 dark:text-slate-100">
       <div className="mx-auto max-w-4xl">
         <div className="border border-slate-200 bg-white p-5 sm:p-8 md:p-10 dark:border-slate-800 dark:bg-slate-900">
+          {!user && <ExampleInboxPreview />}
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-6 dark:border-slate-800">
             <div className="min-w-0">
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">

@@ -1,9 +1,29 @@
+import { useState } from 'react';
+
 const examples = [
   { title: 'Ejemplo ficticio: huerta lunar', link: 'https://example.com/huerta-lunar', note: 'Una nota de ejemplo sobre plantas imaginarias.', date: '2025-01-12', status: 'Pendiente', detail: 'El análisis todavía no se inició.' },
   { title: 'Ejemplo ficticio: mapas de nubes', link: 'https://example.com/mapas-de-nubes', note: 'Una nota de ejemplo sobre mapas imaginarios.', date: '2025-01-13', status: 'Analizando', detail: 'El análisis estaría en curso y el original se conservaría.' },
   { title: 'Ejemplo ficticio: biblioteca submarina', link: 'https://example.com/biblioteca-submarina', note: 'Una nota de ejemplo sobre libros imaginarios.', date: '2025-01-14', status: 'Error de análisis', detail: 'El análisis habría fallado; la captura seguiría pendiente.' },
   { title: 'Ejemplo ficticio: tren de estrellas', link: 'https://example.com/tren-de-estrellas', note: 'Una nota de ejemplo sobre un viaje imaginario.', date: '2025-01-15', status: 'Lista para revisar', detail: 'El resultado estaría disponible para revisión antes de guardarlo.' },
 ];
+
+export function ExampleInboxPreview() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-6">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-controls="example-inbox"
+        className="inline-flex min-h-12 items-center justify-center border border-slate-300 bg-white px-5 text-sm font-medium text-slate-800 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
+      >
+        {open ? 'Cerrar bandeja de ejemplo' : 'Ver bandeja de ejemplo'}
+      </button>
+      {open && <div id="example-inbox" className="mt-4"><ExampleInboxView /></div>}
+    </div>
+  );
+}
 
 export function ExampleInboxView() {
   return (
