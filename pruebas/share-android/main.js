@@ -84,7 +84,47 @@ function showQueue(queue) {
 }
 try { showQueue(readQueue()); } catch { storageError(); }
 
-function saveCapture() {
+// Only compare a single, unambiguous URL; never resolve redirects or short links.
+function identity(content) {
+  const urls = content.match(/https?:\/\/[^\s]+/g);
+  if (!urls || urls.length !== 1) return null;
+  let url;
+  try { url = new URL(urls[0]); } catch { return null; }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
+  const host = url.hostname.toLowerCase().replace(/^www\./, '');
+  const path = url.pathname;
+  if (url.port && (['youtube.com', 'youtu.be', 'facebook.com', 'instagram.com'].some(domain => host === domain || host.endsWith(`.${domain}`)))) return null;
+  let match;
+  if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtu.be') {
+    let id;
+    if (host === 'youtu.be') id = /^\/([\w-]{11})\/?$/.exec(path)?.[1];
+    else if (path === '/watch' && url.searchParams.getAll('v').length === 1) id = url.searchParams.get('v');
+    else id = /^\/(?:shorts|embed)\/([\w-]{11})\/?$/.exec(path)?.[1];
+    if (!id || !/^[\w-]{11}$/.test(id) || url.searchParams.getAll('t').length > 1 || url.searchParams.getAll('start').length > 1) return null;
+    const fragmentStart = new URLSearchParams(url.hash.slice(1)).get('t');
+    return { key: `youtube:${id}`, start: url.searchParams.get('t') || url.searchParams.get('start') || fragmentStart || 'inicio' };
+  }
+  if (host === 'instagram.com') {
+    match = /^\/(p|reel)\/([\w-]+)\/?$/.exec(path);
+    return match ? { key: `instagram:${match[1]}:${match[2]}` } : null;
+  }
+  if (host === 'facebook.com' || host === 'm.facebook.com') {
+    match = /^\/([\w.]+)\/posts\/(\d+)\/?$/.exec(path);
+    return match ? { key: `facebook:${match[1]}:${match[2]}` } : null;
+  }
+  if (['fb.watch', 'instagr.am', 't.co', 'bit.ly', 'tinyurl.com'].includes(host) || ['youtube.com', 'facebook.com', 'instagram.com'].some(domain => host.endsWith(`.${domain}`))) return null;
+  // Unknown parameters remain part of the comparison, including order and duplicates.
+  const campaign = new Set(['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid']);
+  const parameters = url.search.slice(1).split('&').filter(part => {
+    let name;
+    try { name = decodeURIComponent(part.split('=')[0].replace(/\+/g, ' ')); } catch { return true; }
+    return !campaign.has(name);
+  });
+  return { key: `web:${url.origin}${url.pathname}${parameters.length && parameters.join('&') ? `?${parameters.join('&')}` : ''}${url.hash}` };
+}
+
+let warnedMatches = null;
+function saveCapture(confirmDuplicate = false) {
   return withDraftLock(() => {
     try {
       const queue = readQueue();
@@ -93,10 +133,21 @@ function saveCapture() {
         if (!item || item.content !== received.value) throw new Error('Captura desactualizada');
         item.note = document.querySelector('#note').value;
       } else {
+        const incomingIdentity = identity(received.value);
+        const matches = incomingIdentity ? queue.filter(item => identity(item.content)?.key === incomingIdentity.key) : [];
+        const fingerprint = JSON.stringify(matches);
+        if (matches.length && (!confirmDuplicate || fingerprint !== warnedMatches)) {
+          warnedMatches = fingerprint;
+          const previous = identity(matches[0].content);
+          document.querySelector('#duplicate-detail').textContent = `Posible coincidencia: ${matches[0].content}${incomingIdentity.start && previous.start !== incomingIdentity.start ? `\nInicio anterior: ${previous.start}; inicio recibido: ${incomingIdentity.start}` : ''}`;
+          document.querySelector('#duplicate').hidden = false;
+          return;
+        }
         const item = { id: crypto.randomUUID(), content: received.value, note: document.querySelector('#note').value };
         queue.push(item);
         localStorage.setItem(queueKey, JSON.stringify(queue));
         capturedId = item.id;
+        document.querySelector('#duplicate').hidden = true;
         showQueue(queue);
         status.textContent = 'Captura guardada localmente; no se guardó en Drive.';
         if (hasRecovery(readDraft())) recoveryStatus();
@@ -112,7 +163,13 @@ function saveCapture() {
   });
 }
 
-document.querySelector('#save').addEventListener('click', saveCapture);
+document.querySelector('#save').addEventListener('click', () => saveCapture());
+document.querySelector('#duplicate-save').addEventListener('click', () => saveCapture(true));
+document.querySelector('#duplicate-cancel').addEventListener('click', () => {
+  warnedMatches = null;
+  document.querySelector('#duplicate').hidden = true;
+  status.textContent = 'Captura no guardada; el contenido y la nota siguen visibles.';
+});
 if (received) saveCapture();
 
 function currentDisplayedDraft() {

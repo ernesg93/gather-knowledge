@@ -11,10 +11,10 @@ function setup() {
   let tail = Promise.resolve();
   const locks = { request(_name, action) { const result = tail.then(action); tail = result.catch(() => {}); return result; } };
   function page(content, lock = locks) {
-    const ids = ['status', 'pending', 'pending-content', 'pending-note', 'incoming', 'shared', 'note', 'save', 'save-note', 'discard', 'queue-content'];
+    const ids = ['status', 'pending', 'pending-content', 'pending-note', 'incoming', 'shared', 'note', 'save', 'save-note', 'discard', 'queue-content', 'duplicate', 'duplicate-detail', 'duplicate-save', 'duplicate-cancel'];
     const elements = Object.fromEntries(ids.map(id => [id, { hidden: false, value: '', textContent: '', addEventListener(_event, fn) { this.click = fn; } }]));
     const document = { querySelector: selector => selector === '#received' ? (content === undefined ? null : { value: content }) : elements[selector.slice(1)] };
-    vm.runInNewContext(source, { document, localStorage: store, navigator: lock ? { locks: lock } : {}, crypto: { randomUUID: () => Math.random().toString() } });
+    vm.runInNewContext(source, { document, localStorage: store, navigator: lock ? { locks: lock } : {}, crypto: { randomUUID: () => Math.random().toString() }, URL, URLSearchParams });
     return elements;
   }
   return { store, page, settled: () => tail };

@@ -15,10 +15,10 @@ function locks() {
   return { request(name, callback) { const result = tail.then(callback); tail = result.catch(() => {}); return result; } };
 }
 function page(store, lock, content) {
-  const elements = Object.fromEntries(['status', 'pending', 'pending-content', 'pending-note', 'incoming', 'shared', 'note', 'save', 'save-note', 'discard', 'queue-content'].map(id => [id, { hidden: false, value: '', textContent: '', addEventListener(_, fn) { this.click = fn; } }]));
+  const elements = Object.fromEntries(['status', 'pending', 'pending-content', 'pending-note', 'incoming', 'shared', 'note', 'save', 'save-note', 'discard', 'queue-content', 'duplicate', 'duplicate-detail', 'duplicate-save', 'duplicate-cancel'].map(id => [id, { hidden: false, value: '', textContent: '', addEventListener(_, fn) { this.click = fn; } }]));
   const received = content === undefined ? null : { value: content };
   const document = { querySelector(selector) { return selector === '#received' ? received : elements[selector.slice(1)]; } };
-  vm.runInNewContext(source, { document, localStorage: store, navigator: lock ? { locks: lock } : {}, crypto: { randomUUID: () => Math.random().toString() } });
+  vm.runInNewContext(source, { document, localStorage: store, navigator: lock ? { locks: lock } : {}, crypto: { randomUUID: () => Math.random().toString() }, URL, URLSearchParams });
   return elements;
 }
 
