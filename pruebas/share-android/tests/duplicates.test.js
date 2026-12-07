@@ -55,6 +55,29 @@ test('identifica publicaciones inequívocas y campañas conocidas, no parámetro
   }
 });
 
+for (const url of ['https://fb.me/abc', 'https://goo.gl/abc']) {
+  test(`${url}: enlace corto queda sin determinar y se conserva original`, async () => {
+    const env = setup([entry(url)]), view = env.page(url); await env.settled();
+    assert.deepEqual(env.queue().map(({ content, note }) => ({ content, note })), [
+      { content: url, note: 'nota anterior' }, { content: url, note: '' },
+    ]);
+    assert.equal(view.shared.textContent, url);
+  });
+}
+
+test('Instagram compara shortcode entre p y reel y conserva ambos originales y notas', async () => {
+  const original = 'https://www.instagram.com/p/ABC123/';
+  const incoming = 'https://instagram.com/reel/ABC123/?utm_source=share';
+  const env = setup([entry(original)]), view = env.page(incoming); await env.settled();
+  assert.deepEqual(env.queue(), [entry(original)]);
+  assert.equal(view.duplicate.hidden, false);
+  assert.match(view['duplicate-detail'].textContent, /instagram\.com\/p\/ABC123/);
+  view.note.value = 'nota nueva'; await view['duplicate-save'].click();
+  assert.deepEqual(env.queue().map(({ content, note }) => ({ content, note })), [
+    { content: original, note: 'nota anterior' }, { content: incoming, note: 'nota nueva' },
+  ]);
+});
+
 test('capturas simultáneas se comparan bajo bloqueo y fallo de escritura permite reintentar', async () => {
   const env = setup(), a = env.page('https://example.com/a'), b = env.page('https://example.com/a'); await env.settled();
   assert.equal(env.queue().length, 1); assert.equal(b.duplicate.hidden, false);

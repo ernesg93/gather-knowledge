@@ -106,13 +106,13 @@ function identity(content) {
   }
   if (host === 'instagram.com') {
     match = /^\/(p|reel)\/([\w-]+)\/?$/.exec(path);
-    return match ? { key: `instagram:${match[1]}:${match[2]}` } : null;
+    return match ? { key: `instagram:${match[2]}` } : null;
   }
   if (host === 'facebook.com' || host === 'm.facebook.com') {
     match = /^\/([\w.]+)\/posts\/(\d+)\/?$/.exec(path);
     return match ? { key: `facebook:${match[1]}:${match[2]}` } : null;
   }
-  if (['fb.watch', 'instagr.am', 't.co', 'bit.ly', 'tinyurl.com'].includes(host) || ['youtube.com', 'facebook.com', 'instagram.com'].some(domain => host.endsWith(`.${domain}`))) return null;
+  if (['fb.watch', 'fb.me', 'goo.gl', 'instagr.am', 't.co', 'bit.ly', 'tinyurl.com'].includes(host) || ['youtube.com', 'facebook.com', 'instagram.com'].some(domain => host.endsWith(`.${domain}`))) return null;
   // Unknown parameters remain part of the comparison, including order and duplicates.
   const campaign = new Set(['utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content', 'gclid', 'fbclid']);
   const parameters = url.search.slice(1).split('&').filter(part => {
