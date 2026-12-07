@@ -2,14 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { sendBatch } from '../drive.js';
 
 const source = await readFile(new URL('../main.js', import.meta.url), 'utf8');
 const legacyKey = 'share-android-draft', queueKey = 'share-android-queue';
 function setup() {
   const data = new Map();
   const store = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value), removeItem: key => data.delete(key) };
-  let tail = Promise.resolve();
-  const locks = { request(_name, action) { const result = tail.then(action); tail = result.catch(() => {}); return result; } };
+  const tails = new Map();
+  const locks = { request(name, action) { const result = (tails.get(name) || Promise.resolve()).then(action); tails.set(name, result.catch(() => {})); return result; } };
   function page(content, lock = locks) {
     const ids = ['status', 'pending', 'pending-content', 'pending-note', 'incoming', 'shared', 'note', 'save', 'save-note', 'discard', 'queue-content', 'duplicate', 'duplicate-detail', 'duplicate-save', 'duplicate-cancel'];
     const elements = Object.fromEntries(ids.map(id => [id, { hidden: false, value: '', textContent: '', addEventListener(_event, fn) { this.click = fn; } }]));
@@ -17,8 +18,27 @@ function setup() {
     vm.runInNewContext(source, { document, localStorage: store, navigator: lock ? { locks: lock } : {}, crypto: { randomUUID: () => Math.random().toString() }, URL, URLSearchParams });
     return elements;
   }
-  return { store, page, settled: () => tail };
+  return { store, page, locks, settled: () => tails.get(legacyKey) || Promise.resolve() };
 }
+
+test('una captura entrante se conserva mientras el lote espera la red', async () => {
+  const { store, page, locks, settled } = setup();
+  const legacy = JSON.stringify({ id: 'viejo', content: 'original', note: 'nota', drive: { id: 'recuperación' } });
+  store.setItem(legacyKey, legacy);
+  page('primera'); await settled();
+  let release, started;
+  const gate = new Promise(resolve => { release = resolve; });
+  const waiting = new Promise(resolve => { started = resolve; });
+  const fetch = async () => { started(); await gate; return { ok: false }; };
+  const batch = sendBatch({ token: 'token', account: 'cuenta', folder: { id: 'carpeta' }, storage: store, locks, fetch });
+  await waiting;
+  page('segunda');
+  const persisted = await Promise.race([settled().then(() => true), new Promise(resolve => setTimeout(() => resolve(false), 100))]);
+  release(); await batch; await settled();
+  assert.equal(persisted, true);
+  assert.deepEqual(JSON.parse(store.getItem(queueKey)).map(item => item.content), ['primera', 'segunda']);
+  assert.equal(store.getItem(legacyKey), legacy);
+});
 
 test('cada captura se acumula automáticamente bajo el bloqueo sin alterar la identidad anterior', async () => {
   const { store, page, settled } = setup();

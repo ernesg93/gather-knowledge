@@ -16,11 +16,14 @@ Primera etapa de captura en teléfono y envío manual a Drive; preservar captura
 
 - T1 [S1,S6] Proteger borrador anterior y acumular capturas localmente; ruta: worker; commit: 6d15947 (verificación independiente y revisión nativa aprobadas). Risk: item 1 (datos locales), item 4 (concurrencia).
 - T2 [S2,S3,S6] Advertir posibles duplicados y conservar elección y original; ruta: worker; commits: 7f5dc03, 6c14ccb (verificación independiente final incompleta). Risk: item 1 (datos locales).
-- T3 [S4,S5,S7] Enviar lote secuencial y recuperar cada resultado; ruta: pendiente; commit: pendiente. Risk: item 1 (datos y Drive), item 4 (concurrencia).
-- T4 [S1-S7] Verificar integración y límites; ruta: pendiente; commit: pendiente. Risk: item 1 y item 4.
+- T3 [S4,S5,S7] Enviar lote secuencial y recuperar cada resultado; ruta: worker; commit: f912122 (verificación independiente y revisión nativa aprobadas; limitación de bloqueo). Risk: item 1 (datos y Drive), item 4 (concurrencia).
+- T4 [S1-S7] Verificar integración y límites; ruta: verify; commit: pendiente. Risk: item 1 y item 4.
+- T5 [S1,S4-S7] Evitar pérdida de capturas entrantes durante espera de red del lote; ruta: worker; commit: pendiente. Risk: item 1 y item 4.
 
 ## Log
 
 - L1: «si, me parece bien» (acepta convertir el plan técnico en tareas y empezar por la protección del borrador existente y la cola local).
 - L2: T1: 73 pruebas, lint y build Android aprobados en árbol vivo; verificador independiente S1 y S6 aprobó 13 pruebas simuladas, con RED de baseline. Sin Drive real ni Android real. Duplicados y lote no implementados en T1.
 - L3: T2: pruebas enfocadas, suite, lint y build pasan. Verificador independiente estableció RED y encontró tres casos fallidos; corregidos con pruebas RED/GREEN del autor. La revalidación independiente no se ejecutó porque desapareció el archivo temporal de probes. Revisión nativa aprobada con observación informativa sobre formatos equivalentes de tiempos YouTube. Sin Drive real ni Android real.
+- L4: T3: commit f912122; 87 pruebas, lint y build aprobados. Verificador independiente pasó ocho pruebas simuladas, incluyendo recuperación exitosa con el mismo ID; revisión nativa aprobada con avisos informativos. El bloqueo de toda la cola durante red puede impedir guardar una captura si se cierra su página mientras espera. No probado en Android ni Drive real.
+- L5: Verificador de integración reprodujo incumplimiento S1: captura entrante espera bloqueo durante red y se pierde al cerrar su página; cuatro pruebas integradas adicionales pasaron. «continuamos?» autoriza continuar con el objetivo.

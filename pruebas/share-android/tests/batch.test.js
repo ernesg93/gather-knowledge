@@ -64,13 +64,14 @@ test('sin bloqueo o con identidades locales duplicadas no consulta ni modifica',
   assert.equal(raw, JSON.stringify(items)); assert.equal(calls, 0); assert.equal(writes, 0);
 });
 
-test('el bloqueo compartido cubre el envío y serializa lotes concurrentes', async () => {
-  let raw = JSON.stringify([{ id: 'a', content: 'uno', note: 'nota' }]), tail = Promise.resolve(), held = false, release;
+test('el bloqueo de lote serializa envíos concurrentes y las escrituras usan el bloqueo compartido', async () => {
+  let raw = JSON.stringify([{ id: 'a', content: 'uno', note: 'nota' }]), held = false, release;
+  const tails = new Map();
   const gate = new Promise(resolve => { release = resolve; }); let generated = 0, posts = 0, file;
-  const locks = { request(name, fn) { assert.equal(name, 'share-android-draft'); const result = tail.then(async () => { held = true; try { return await fn(); } finally { held = false; } }); tail = result.catch(() => {}); return result; } };
+  const locks = { request(name, fn) { const result = (tails.get(name) || Promise.resolve()).then(async () => { if (name === 'share-android-draft') held = true; try { return await fn(); } finally { if (name === 'share-android-draft') held = false; } }); tails.set(name, result.catch(() => {})); return result; } };
   const storage = { getItem: () => raw, setItem: (_, value) => { assert.equal(held, true); raw = value; } };
   const fetch = async (url, init) => {
-    assert.equal(held, true);
+    assert.equal(held, false);
     if (url.includes('generateIds')) { generated++; await gate; return { ok: true, json: async () => ({ ids: ['id'] }) }; }
     if (init.method === 'POST') { posts++; const metadata = JSON.parse(init.body.split('\r\n\r\n')[1].split('\r\n--')[0]); file = { ...metadata, content: init.body.split('\r\n\r\n')[2].split('\r\n--')[0], trashed: false }; return { ok: true }; }
     return url.includes('alt=media') ? { ok: true, text: async () => file.content } : { ok: true, json: async () => file };

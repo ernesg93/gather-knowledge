@@ -15,7 +15,7 @@ async function run({ token, account, folder, draft, storage, locks, fetch, retry
       typeof draft.note !== 'string' || !locks || typeof locks.request !== 'function') return { status: 'uncertain' };
   try {
     return await locks.request(key, async () => {
-      const raw = storage.getItem(key);
+      const raw = await storage.getItem(key);
       if (raw !== JSON.stringify(draft)) return { status: 'stale' };
       let current = JSON.parse(raw);
       if (Object.hasOwn(current, 'trackingVersion') && current.trackingVersion !== 1) return { status: 'uncertain' };
@@ -60,8 +60,8 @@ async function run({ token, account, folder, draft, storage, locks, fetch, retry
         }
         current = { ...current, drive: { id, account, folderId: folder.id, content, ...(trackingId ? { trackingId } : {}) } };
         const next = JSON.stringify(current);
-        storage.setItem(key, next);
-        if (storage.getItem(key) !== next) return { status: 'uncertain' };
+        await storage.setItem(key, next);
+        if (await storage.getItem(key) !== next) return { status: 'uncertain' };
         fresh = true;
       }
       const id = current.drive.id;
@@ -103,32 +103,44 @@ async function run({ token, account, folder, draft, storage, locks, fetch, retry
   }
 }
 
-// The queue and the legacy draft share the UI's lock. Keep it across the
-// whole batch; the adapter lets the existing recovery logic operate on one
-// queue entry without ever touching the legacy draft record.
+// Serialize batches separately; take the UI lock only for queue snapshots and
+// updates, never while waiting for Drive. The legacy record is untouched.
 export async function sendBatch(args) {
   const { storage, locks } = args;
   if (!locks || typeof locks.request !== 'function') return { status: 'uncertain' };
   try {
-    return await locks.request(key, async () => {
+    return await locks.request('share-android-batch', async () => {
       const queueKey = 'share-android-queue';
-      const raw = storage.getItem(queueKey);
-      const queue = raw === null ? [] : JSON.parse(raw);
-      if (!Array.isArray(queue) || queue.some(item => !item || typeof item.id !== 'string' || !item.id || typeof item.content !== 'string' || typeof item.note !== 'string') || new Set(queue.map(item => item.id)).size !== queue.length) return { status: 'uncertain' };
-      const persist = () => {
-        const value = JSON.stringify(queue);
-        storage.setItem(queueKey, value);
-        if (storage.getItem(queueKey) !== value) throw Error('No se pudo conservar la bandeja');
+      const readQueue = () => {
+        const raw = storage.getItem(queueKey);
+        const queue = raw === null ? [] : JSON.parse(raw);
+        if (!Array.isArray(queue) || queue.some(item => !item || typeof item.id !== 'string' || !item.id || typeof item.content !== 'string' || typeof item.note !== 'string') || new Set(queue.map(item => item.id)).size !== queue.length) throw Error('Bandeja inválida');
+        return queue;
       };
-      for (let index = 0; index < queue.length; index++) {
-        if (queue[index].status === 'verified') continue;
+      const queue = await locks.request(key, readQueue);
+      for (const item of queue) {
+        if (item.status === 'verified') continue;
+        let expected = JSON.stringify(item);
+        const update = value => locks.request(key, () => {
+          const current = readQueue();
+          const index = current.findIndex(entry => entry.id === item.id);
+          if (index < 0 || JSON.stringify(current[index]) !== expected) throw Error('Captura desactualizada');
+          current[index] = JSON.parse(value);
+          const next = JSON.stringify(current);
+          storage.setItem(queueKey, next);
+          if (storage.getItem(queueKey) !== next) throw Error('No se pudo conservar la bandeja');
+          expected = value;
+        });
         const itemStorage = {
-          getItem: () => JSON.stringify(queue[index]),
-          setItem: (_key, value) => { queue[index] = JSON.parse(value); persist(); },
+          getItem: () => locks.request(key, () => {
+            const current = readQueue().find(entry => entry.id === item.id);
+            return current ? JSON.stringify(current) : null;
+          }),
+          setItem: (_key, value) => update(value),
         };
-        const result = await saveToDrive({ ...args, draft: queue[index], storage: itemStorage, locks: { request: async (_name, action) => action() } });
-        queue[index] = { ...queue[index], status: result.status === 'verified' ? 'verified' : ['conflict', 'mismatch', 'stale'].includes(result.status) ? 'error' : 'uncertain' };
-        persist();
+        const result = await saveToDrive({ ...args, draft: item, storage: itemStorage, locks: { request: async (_name, action) => action() } });
+        const status = result.status === 'verified' ? 'verified' : ['conflict', 'mismatch', 'stale'].includes(result.status) ? 'error' : 'uncertain';
+        await update(JSON.stringify({ ...JSON.parse(expected), status }));
       }
       return { status: 'complete' };
     });
