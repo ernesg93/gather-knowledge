@@ -21,6 +21,38 @@ function setup() {
   return { store, page, locks, settled: () => tails.get(legacyKey) || Promise.resolve() };
 }
 
+test('una captura nueva enviada en lote crea seguimiento pendiente sin modificar archivos anteriores', async () => {
+  const { store, page, locks, settled } = setup();
+  const legacy = JSON.stringify({ id: 'viejo', content: 'original', note: 'nota', drive: { id: 'recuperación' } });
+  store.setItem(legacyKey, legacy);
+  const files = new Map([['antiguo', { id: 'antiguo', content: 'ficha anterior sin seguimiento' }]]);
+  const original = JSON.stringify(files.get('antiguo'));
+  let next = 0;
+  const fetch = async (url, init) => {
+    if (url.includes('generateIds')) return { ok: true, json: async () => ({ ids: [`id-${++next}`] }) };
+    if (init.method === 'POST') {
+      const metadata = JSON.parse(init.body.split('\r\n\r\n')[1].split('\r\n--')[0]);
+      const content = init.body.split('\r\n\r\n')[2].split('\r\n--')[0];
+      files.set(metadata.id, { ...metadata, content, trashed: false });
+      return { ok: true };
+    }
+    const file = files.get(new URL(url).pathname.split('/').pop());
+    if (!file) return { ok: false, status: 404 };
+    return url.includes('alt=media') ? { ok: true, text: async () => file.content } : { ok: true, json: async () => file };
+  };
+  const view = page('captura nueva'); await settled();
+  view.note.value = 'nota nueva'; await view.save.click();
+  assert.equal((await sendBatch({ token: 'token', account: 'cuenta', folder: { id: 'carpeta' }, storage: store, locks, fetch })).status, 'complete');
+  const [item] = JSON.parse(store.getItem(queueKey));
+  assert.equal(item.status, 'verified');
+  assert.equal(files.get(item.drive.id).content, `# Ficha de prueba\n\nCaptura: ${item.id}\n\nContenido:\ncaptura nueva\n\nNota:\nnota nueva\n`);
+  assert.deepEqual(JSON.parse(files.get(item.drive.trackingId).content), { captureId: item.drive.id, status: 'pending' });
+  assert.deepEqual(files.get(item.drive.trackingId).parents, ['carpeta']);
+  assert.equal(files.size, 3);
+  assert.equal(JSON.stringify(files.get('antiguo')), original);
+  assert.equal(store.getItem(legacyKey), legacy);
+});
+
 test('una captura entrante se conserva mientras el lote espera la red', async () => {
   const { store, page, locks, settled } = setup();
   const legacy = JSON.stringify({ id: 'viejo', content: 'original', note: 'nota', drive: { id: 'recuperación' } });

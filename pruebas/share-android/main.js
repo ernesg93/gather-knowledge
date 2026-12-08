@@ -155,7 +155,7 @@ function saveCapture(confirmDuplicate = false) {
           document.querySelector('#duplicate').hidden = false;
           return;
         }
-        const item = { id: crypto.randomUUID(), content: received.value, note: document.querySelector('#note').value };
+        const item = { id: crypto.randomUUID(), content: received.value, note: document.querySelector('#note').value, trackingVersion: 1 };
         queue.push(item);
         localStorage.setItem(queueKey, JSON.stringify(queue));
         capturedId = item.id;
