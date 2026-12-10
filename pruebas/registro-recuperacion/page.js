@@ -46,13 +46,19 @@ run.addEventListener('click', async () => {
   if (busy) return;
   busy = true;
   run.disabled = true;
-  const result = await recoverRecord({ token: 'simulated', account: 'simulated-account', folderId: 'simulated-folder', content: record.value, storage: localStorage, fetch: simulatedDrive });
   try {
-    if (localStorage.getItem('recovery-record') !== null) record.readOnly = true;
-  } catch { record.readOnly = true; }
-  status.textContent = result.status === 'verified'
-    ? `Verificado en Drive simulado: ${result.id}`
-    : 'Estado incierto: vuelve a comprobar el mismo registro; no se confirma la creación.';
-  run.disabled = false;
-  busy = false;
+    const result = await recoverRecord({ token: 'simulated', account: 'simulated-account', folderId: 'simulated-folder', content: record.value, storage: localStorage, fetch: simulatedDrive });
+    try {
+      if (localStorage.getItem('recovery-record') !== null) record.readOnly = true;
+    } catch { record.readOnly = true; }
+    status.textContent = result.status === 'verified'
+      ? `Verificado en Drive simulado: ${result.id}`
+      : 'Estado incierto: vuelve a comprobar el mismo registro; no se confirma la creación.';
+  } catch {
+    record.readOnly = true;
+    status.textContent = 'Estado incierto: no se pudo leer el registro local.';
+  } finally {
+    run.disabled = false;
+    busy = false;
+  }
 });

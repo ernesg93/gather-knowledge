@@ -20,6 +20,23 @@ function browser() {
   return { load, storage, get networkCalls() { return networkCalls; } };
 }
 
+test('denied storage reports uncertainty and permits retry when access returns', async () => {
+  const b = browser();
+  const page = await b.load();
+  page.elements.record.value = '{"fiction":"example"}';
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('storage denied'); } });
+  try {
+    await page.click();
+    assert.match(page.elements.status.textContent, /inciert/i);
+    assert.equal(page.elements.run.disabled, false);
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, writable: true, value: b.storage });
+  }
+  await page.click();
+  assert.match(page.elements.status.textContent, /verificad/i);
+  assert.equal(b.networkCalls, 0);
+});
+
 test('page creates a fictional record and rechecks the same record after reload without network', async () => {
   const b = browser();
   let page = await b.load();
