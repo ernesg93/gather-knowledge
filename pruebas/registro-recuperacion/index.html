@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; connect-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Recuperación simulada</title>
+</head>
+<body>
+  <main>
+    <h1>Recuperación simulada</h1>
+    <p>Solo datos ficticios: no conecta con Google ni escribe en Drive real. Todo queda en este navegador.</p>
+    <label for="record">Contenido ficticio del registro</label><br>
+    <textarea id="record" rows="6" cols="60">{"ejemplo":"dato ficticio"}</textarea><br>
+    <label><input id="lose" type="checkbox"> Simular respuesta perdida al crear</label><br>
+    <button id="run" type="button">Crear o comprobar el mismo registro</button>
+    <p id="status" role="status" aria-live="polite">Aún no comprobado.</p>
+  </main>
+  <script type="module" src="./page.js"></script>
+</body>
+</html>
