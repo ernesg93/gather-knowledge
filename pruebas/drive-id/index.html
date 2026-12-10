@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Prueba de recuperación de Drive</title>
+  <script src="https://apis.google.com/js/api.js" async defer></script>
+</head>
+<body>
+  <main>
+    <h1>Prueba de recuperación tras recargar</h1>
+    <p>Usá únicamente una carpeta de prueba. El navegador guardará datos ficticios localmente, sin tokens. No se borrará ningún archivo de Drive.</p>
+    <button id="signin" type="button">Iniciar sesión con Google</button>
+    <button id="folder" type="button" disabled>Elegir carpeta de prueba</button>
+    <p id="selection">Ninguna carpeta seleccionada.</p>
+    <button id="prepare" type="button" disabled>Preparar pendiente ficticio</button>
+    <button id="create" type="button" disabled>Crear ficha de prueba en Drive</button>
+    <button id="recover" type="button" disabled>Comprobar ficha por ID</button>
+    <pre id="result" aria-live="polite"></pre>
+  </main>
+  <script type="module" src="./main.ts"></script>
+</body>
+</html>
