@@ -113,7 +113,10 @@ npm install        # o: bun install
 npm run dev        # Levanta Express + Vite (middleware SPA) en el puerto 3000
 npm run build      # Build de producción del cliente (Vite)
 npm run lint       # Chequeo de tipos (tsc --noEmit)
+npm test           # Pruebas del prototipo de captura Android
 ```
+
+Las pruebas se verificaron con Node.js 26.14.0 y usan el ejecutor de pruebas de Node con soporte para archivos TypeScript. Este comando ejecuta únicamente las pruebas de `pruebas/share-android/tests/`.
 
 Por defecto, el servidor HTTP escucha en todas las interfaces (`0.0.0.0`). Para limitar el servidor y el WebSocket de Vite a la computadora local, usa `HOST=127.0.0.1 npm run dev`. La variable `PORT` permite cambiar el puerto.
 
