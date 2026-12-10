@@ -2,6 +2,7 @@ node_modules/
 build/
 dist/
 coverage/
+pruebas/share-android/.firebase/
 .DS_Store
 *.log
 .env*
