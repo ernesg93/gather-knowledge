@@ -21,6 +21,15 @@ test('lista fichas reconocidas con seguimiento validado o estado sin determinar'
   assert.ok(calls.every(call => call.init.headers.Authorization === 'Bearer token'));
 });
 
+test('identifica una captura procesada solo con seguimiento validado', async () => {
+  const fetch = async (url) => url.includes('alt=media')
+    ? { ok: true, text: async () => JSON.stringify({ captureId: 'one', status: 'processed' }) }
+    : new URL(url).pathname.endsWith('/state')
+      ? { ok: true, json: async () => ({ id: 'state', name: 'synapse-seguimiento-one.json', mimeType: 'application/json', parents: ['folder'], trashed: false }) }
+      : { ok: true, json: async () => ({ files: [{ id: 'one', name: 'synapse-prueba-one.md', mimeType: 'text/markdown' }, { id: 'state', name: 'synapse-seguimiento-one.json', mimeType: 'application/json' }] }) };
+  assert.equal((await listCaptureInbox('token', 'folder', fetch))[0].status, 'processed');
+});
+
 test('consulta todas las páginas sin modificar archivos', async () => {
   const calls = [];
   const fetch = async (url, init) => {

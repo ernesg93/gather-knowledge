@@ -56,6 +56,7 @@ export interface PendingReviewItem {
 export type BatchItemStatus = 'queued' | 'analyzing' | 'ready' | 'error';
 
 export interface BatchQueueItem {
+  captureInbox?: { folderId: string; fileId: string; original: string };
   id: string;
   inputType: 'url' | 'file';
   url?: string;

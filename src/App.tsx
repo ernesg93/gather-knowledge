@@ -35,6 +35,7 @@ import { DocumentationView } from './components/DocumentationView.tsx';
 import { DriveSetupView } from './components/DriveSetupView.tsx';
 import { ExampleInboxView } from './components/ExampleInboxView.tsx';
 import { CaptureInboxView } from './components/CaptureInboxView.tsx';
+import { buildCaptureAnalyzeRequest, markCaptureProcessed, trackConfirmedCaptures, validateCaptureSaveSelection } from './services/captureInbox.ts';
 import { KnowledgeGraphView } from './components/KnowledgeGraphView.tsx';
 import { LandingPageView } from './components/LandingPageView.tsx';
 import { NotebookBridgeView } from './components/NotebookBridgeView.tsx';
@@ -95,7 +96,6 @@ import {
 import { applySimpleWikiAuditFlags, type WikiAuditResult } from './services/wikiLint.ts';
 import type {
   AnalysisProfile,
-  AnalyzeRequest,
   AnalyzeResult,
   AnalyzeUploadPayload,
   ClusterProposal,
@@ -244,6 +244,8 @@ export function App() {
   const [queueItems, setQueueItems] = useState<BatchQueueItem[]>([]);
   const [isRunningBatch, setIsRunningBatch] = useState(false);
   const [isSavingCapture, setIsSavingCapture] = useState(false);
+  const captureSaveInProgressRef = useRef(false);
+  const captureSaveAttemptedRef = useRef(new Set<string>());
 
   const wikiIndexRef = useRef<WikiIndex | null>(null);
   wikiIndexRef.current = wikiIndex;
@@ -1040,21 +1042,7 @@ export function App() {
 
         const effectiveFocus = snapshotItem.customFocus.trim() || globalFocus.trim();
         try {
-          const requestBody: AnalyzeRequest = {
-            inputType: snapshotItem.inputType,
-            url: snapshotItem.url,
-            file: snapshotItem.filePayload,
-            focusPrompt: effectiveFocus || undefined,
-            manualTranscript: snapshotItem.manualTranscript.trim() || undefined,
-            schemaConfig: { ...latestIndex.schemaConfig, analysisProfile: profile },
-            existingWikiSummaries: latestIndex.wikiPages.slice(0, 60).map((w) => ({
-              slug: w.slug,
-              title: w.title,
-              domainNames: w.domainNames,
-              oneLineSummary: w.oneLineSummary,
-            })),
-            seedbedCount: latestIndex.sources.filter((s) => s.triageStatus === 'seedbed').length,
-          };
+          const requestBody = buildCaptureAnalyzeRequest(snapshotItem, globalFocus, profile, latestIndex);
 
           const { res, data } = await fetchApiJsonWithRetry<AnalyzeResult & { error?: string }>(
             '/api/analyze',
@@ -1142,8 +1130,8 @@ export function App() {
     }
   };
 
-  const executeSavePendingReviews = async (reviewsToSave: PendingReviewItem[]) => {
-    if (reviewsToSave.length === 0 || !wikiIndex || !workspace || !accessToken || !user) return;
+  const executeSavePendingReviews = async (reviewsToSave: PendingReviewItem[], suppressSuccess = false) => {
+    if (reviewsToSave.length === 0 || !wikiIndex || !workspace || !accessToken || !user) return [];
     setIsSavingCapture(true);
 
     let workingSchema = { ...wikiIndex.schemaConfig, domains: [...wikiIndex.schemaConfig.domains] };
@@ -1151,6 +1139,9 @@ export function App() {
     let workingWikiPages = [...wikiIndex.wikiPages];
     let anySchemaChanged = false;
     const savedTempIds: string[] = [];
+    let completedIds: string[] = [];
+    let saveError: unknown;
+    let hasSaveError = false;
     let lastSavedLabel = '';
     let lastSavedStatus: 'assigned' | 'seedbed' = 'assigned';
     let lastSavedDomain: string | null = null;
@@ -1464,10 +1455,8 @@ export function App() {
         lastSavedDomain = domainName;
       }
     } catch (err) {
-      showNotice(
-        'error',
-        err instanceof Error ? err.message : 'No se pudo guardar la captura en Google Drive.'
-      );
+      saveError = err;
+      hasSaveError = true;
     } finally {
       if (savedTempIds.length > 0) {
         try {
@@ -1490,6 +1479,7 @@ export function App() {
               ),
             }
           );
+          completedIds = [...savedTempIds];
           const savedSet = new Set(savedTempIds);
           setQueueItems((prev) => prev.filter((q) => !savedSet.has(q.id)));
 
@@ -1505,7 +1495,7 @@ export function App() {
             previousIndex: wikiIndex,
           });
 
-          if (savedTempIds.length === 1) {
+          if (!suppressSuccess && !hasSaveError && savedTempIds.length === 1) {
             showNotice(
               'success',
               lastSavedStatus === 'seedbed'
@@ -1513,7 +1503,7 @@ export function App() {
                 : `Fuente "${lastSavedLabel}" guardada en "${lastSavedDomain}" y enlazada en tu Wiki.`,
               undoId
             );
-          } else {
+          } else if (!suppressSuccess && !hasSaveError) {
             showNotice(
               'success',
               `${savedTempIds.length} fuentes guardadas y compiladas en Google Drive.`,
@@ -1521,20 +1511,68 @@ export function App() {
             );
           }
         } catch (persistErr) {
-          showNotice(
-            'error',
-            persistErr instanceof Error
-              ? persistErr.message
-              : 'Se guardaron archivos pero falló la actualización de index.json.'
-          );
+          saveError = persistErr;
+          hasSaveError = true;
         }
       }
+      if (hasSaveError) {
+        const detail = saveError instanceof Error ? ` ${saveError.message}` : '';
+        showNotice('error', `No se pudo completar el guardado.${detail} Pueden existir archivos parciales en Drive; revisa antes de volver a guardar.`);
+      }
+    }
+    return completedIds;
+  };
+
+  const selectedCaptureItems = (reviews: PendingReviewItem[]) => reviews.map(review => ({
+    id: review.tempId,
+    captureInbox: queueItemsRef.current.find(item => item.id === review.tempId)?.captureInbox,
+  }));
+
+  const saveReviewsAndTrackCaptures = async (reviews: PendingReviewItem[]) => {
+    if (captureSaveInProgressRef.current || !accessToken) return;
+    const selected = selectedCaptureItems(reviews);
+    try {
+      validateCaptureSaveSelection(selected);
+    } catch (error) {
+      showNotice('error', (error as Error).message);
+      return;
+    }
+    const captures = selected.filter(item => item.captureInbox);
+    if (captures.some(item => captureSaveAttemptedRef.current.has(item.id))) {
+      showNotice('error', 'Esta captura ya tuvo un intento de guardado. Pueden existir archivos en Drive; revisalos antes de volver a procesarla.');
+      return;
+    }
+    captureSaveInProgressRef.current = true;
+    captures.forEach(item => captureSaveAttemptedRef.current.add(item.id));
+    setIsSavingCapture(true);
+    try {
+      let completed: string[] = [];
+      const failures = await trackConfirmedCaptures(selected, async () => {
+        completed = await executeSavePendingReviews(reviews, captures.length > 0);
+        return completed;
+      }, (folderId, fileId) => markCaptureProcessed(accessToken, folderId, fileId));
+      if (failures.length) {
+        const uncertain = failures.some(failure => failure.outcome === 'uncertain');
+        showNotice('error', uncertain
+          ? 'El guardado terminó, pero no se pudo confirmar el seguimiento: podría estar procesada o pendiente. Los archivos ya pueden existir en Drive; revisá antes de volver a procesar.'
+          : 'El guardado terminó, pero se rechazó la actualización del seguimiento antes de escribir. Los archivos ya pueden existir en Drive; revisá antes de volver a procesar.');
+      } else if (captures.length && completed.length === reviews.length) {
+        showNotice('success', 'Guardado y seguimiento de la captura confirmados en Drive.');
+      }
+    } finally {
+      captureSaveInProgressRef.current = false;
       setIsSavingCapture(false);
     }
   };
 
   const handleRequestSaveReviews = (reviews: PendingReviewItem[]) => {
     if (reviews.length === 0 || !wikiIndex) return;
+    try {
+      validateCaptureSaveSelection(selectedCaptureItems(reviews));
+    } catch (error) {
+      showNotice('error', (error as Error).message);
+      return;
+    }
 
     const existingWikiMap = new Map<string, string>();
     for (const rev of reviews) {
@@ -1569,10 +1607,10 @@ export function App() {
           reviews.length > 1
             ? `Confirmar lote (${reviews.length})`
             : 'Confirmar fusión en Drive',
-        onConfirm: () => executeSavePendingReviews(reviews),
+        onConfirm: async () => { await saveReviewsAndTrackCaptures(reviews); },
       });
     } else {
-      void executeSavePendingReviews(reviews);
+      void saveReviewsAndTrackCaptures(reviews);
     }
   };
 
@@ -3316,7 +3354,13 @@ export function App() {
 
           {activeTab === 'exampleInbox' && (
             <div className="space-y-6">
-              <CaptureInboxView accessToken={accessToken} />
+              <CaptureInboxView accessToken={accessToken} onQueueCapture={(item) => {
+                if (isRunningBatch || isSavingCapture || captureSaveInProgressRef.current || captureSaveAttemptedRef.current.has(item.id) || queueItemsRef.current.some((queued) => queued.captureInbox)) return false;
+                queueItemsRef.current = [...queueItemsRef.current, item];
+                setQueueItems(queueItemsRef.current);
+                setActiveTab('capture');
+                return true;
+              }} />
               <ExampleInboxView />
             </div>
           )}
