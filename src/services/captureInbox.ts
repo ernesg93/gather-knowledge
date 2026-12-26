@@ -63,7 +63,7 @@ export function prepareCaptureForReview(id: string, original: string, folderId: 
   const content = body.slice(0, split);
   const note = body.slice(split + delimiter.length);
   const links = content.match(/https?:\/\/[^\s]+/gi) ?? [];
-  if (links.length !== 1 || (content.match(/https?:\/\//gi) ?? []).length !== 1 || /https?:\/\//i.test(note) || body.includes('\n\nContenido:\n') || /[),.;\]}]$/.test(links[0])) throw new Error('La captura debe contener un solo enlace inequívoco.');
+  if (links.length !== 1 || (content.match(/https?:\/\//gi) ?? []).length !== 1 || /https?:\/\//i.test(note) || body.includes('\n\nContenido:\n') || /[,.;\]}]$/.test(links[0]) || (links[0].endsWith(')') && !/^(?:[^()]|\([^()]*\))*\([^()]*\)$/.test(links[0]))) throw new Error('La captura debe contener un solo enlace inequívoco.');
   let url: URL;
   try { url = new URL(links[0]); } catch { throw new Error('La captura debe contener un enlace válido.'); }
   if (!['http:', 'https:'].includes(url.protocol) || !url.hostname) throw new Error('La captura debe contener un enlace válido.');

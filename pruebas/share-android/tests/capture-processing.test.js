@@ -12,6 +12,16 @@ test('prepara una captura inequívoca para la cola conservando el original como 
   assert.equal(item.inputType, 'url');
 });
 
+test('prepara una URL con paréntesis equilibrados conservando el original', () => {
+  const url = 'https://en.wikipedia.org/wiki/Function_(mathematics)';
+  const original = `# Ficha de prueba\n\nCaptura: one\n\nContenido:\n${url}\n\nNota:\nUna nota\n`;
+  const item = inbox.prepareCaptureForReview('one', original, 'folder');
+  assert.equal(item.url, url);
+  assert.equal(item.displayLabel, url);
+  assert.deepEqual(item.captureInbox, { folderId: 'folder', fileId: 'one', original });
+  assert.equal(item.customFocus, original);
+});
+
 test('el análisis conserva el original al editar o borrar el foco de una captura', () => {
   const original = '# Ficha de prueba\n\nCaptura: one\n\nContenido:\nhttps://example.com/a\n\nNota:\nUna nota importante\n';
   const queued = inbox.prepareCaptureForReview('one', original, 'folder');
