@@ -35,6 +35,14 @@ test('acepta paréntesis anidados equilibrados y rechaza enlaces ambiguos', () =
   }
 });
 
+test('conserva una URL válida con paréntesis de apertura en la consulta', () => {
+  const url = 'https://example.com/search?q=(draft';
+  const original = `# Ficha de prueba\n\nCaptura: one\n\nContenido:\n${url}\n\nNota:\nnota\n`;
+  const item = inbox.prepareCaptureForReview('one', original, 'folder');
+  assert.equal(item.url, url);
+  assert.equal(item.captureInbox.original, original);
+});
+
 test('el análisis conserva el original al editar o borrar el foco de una captura', () => {
   const original = '# Ficha de prueba\n\nCaptura: one\n\nContenido:\nhttps://example.com/a\n\nNota:\nUna nota importante\n';
   const queued = inbox.prepareCaptureForReview('one', original, 'folder');
