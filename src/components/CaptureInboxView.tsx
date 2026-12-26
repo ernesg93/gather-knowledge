@@ -38,10 +38,7 @@ export function CaptureInboxView({ accessToken, onQueueCapture }: { accessToken:
     const request = generation.current;
     setBusy(true); setError(null); setOriginal(null);
     try {
-      const item = items.find(candidate => candidate.id === id);
-      const content = item?.status === 'pending'
-        ? await readPendingCapture(accessToken, folder.id, id)
-        : await readCaptureOriginal(accessToken, folder.id, id);
+      const content = await readCaptureOriginal(accessToken, folder.id, id);
       if (request === generation.current) setOriginal({ id, content });
     } catch {
       if (request === generation.current) setError('No se pudo leer la ficha original.');
