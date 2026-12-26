@@ -1,4 +1,6 @@
+// La búsqueda invoca searchTestRecord y no accede al almacenamiento local.
 import { recoverRecord } from '../registro-recuperacion/recovery-record.js';
+import { searchTestRecord } from './search.js';
 
 const content = '{"fiction":"Registro de prueba ficticio"}';
 const storageKey = 'prueba-registro-drive-record';
@@ -10,6 +12,7 @@ export function bindRecovery({ elements: e, login, pick, storage, locks, fetch, 
     e.signin.disabled = busy;
     e.folder.disabled = busy || !session;
     e.run.disabled = busy || !session || !folder;
+    e.search.disabled = busy || !session || !folder;
     e.selection.textContent = folder ? `Cuenta: ${session.uid}. Carpeta: ${folder.name} (${folder.id}).` : 'Sin cuenta y carpeta seleccionadas.';
   }
   e.signin.addEventListener('click', async () => {
@@ -31,6 +34,14 @@ export function bindRecovery({ elements: e, login, pick, storage, locks, fetch, 
       status(folder ? 'Carpeta seleccionada; aún no se creó ningún archivo.' : 'No se seleccionó carpeta.');
     } catch { status('No se pudo seleccionar carpeta. Resultado incierto.'); }
     finally { busy = false; refresh(); }
+  });
+  e.search.addEventListener('click', async () => {
+    if (busy || !session || !folder) return;
+    busy = true; refresh();
+    try {
+      const result = await searchTestRecord({ token: session.token, folderId: folder.id, fetch });
+      status(result.status === 'verified' ? `Registro ficticio verificado (${result.id}).` : 'Resultado incierto: no se confirmó el registro.');
+    } finally { busy = false; refresh(); }
   });
   e.run.addEventListener('click', async () => {
     if (busy || !session || !folder) return;

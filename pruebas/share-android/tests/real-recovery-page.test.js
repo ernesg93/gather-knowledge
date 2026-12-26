@@ -4,12 +4,13 @@ import { bindRecovery } from '../../prueba-registro-drive/page.js';
 
 function fixture() {
   const data = new Map(), calls = [], files = new Map();
-  const elements = Object.fromEntries(['signin', 'folder', 'run', 'lose', 'selection', 'status'].map(id => [id, { disabled: false, checked: false, textContent: '', addEventListener(_type, fn) { this.click = fn; } }]));
+  const elements = Object.fromEntries(['signin', 'folder', 'run', 'search', 'lose', 'selection', 'status'].map(id => [id, { disabled: false, checked: false, textContent: '', addEventListener(_type, fn) { this.click = fn; } }]));
   let uid = 'user', confirmed = true, denied = false, postError = false, postErrorReads = 0, prompt = '';
   const storage = { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
   const fetch = async (url, init = {}) => {
     calls.push({ url, method: init.method });
     if (denied) return { ok: false };
+    if (new URL(url).searchParams.has('q')) return { ok: true, json: async () => ({ files: [...files.values()].map(({ id, name }) => ({ id, name })) }) };
     if (url.includes('generateIds')) return { ok: true, json: async () => ({ ids: ['fixed-id'] }) };
     if (init.method === 'POST') {
       if (postError) return { get ok() { postErrorReads++; return false; } };
@@ -30,6 +31,19 @@ function fixture() {
 }
 
 async function connect(e) { await e.signin.click(); await e.folder.click(); }
+
+test('separate search requires a selected folder and never creates or changes local storage', async () => {
+  const f = fixture(), e = f.load();
+  assert.equal(e.search.disabled, true);
+  await e.search.click(); assert.equal(f.calls.length, 0);
+  await e.signin.click(); await e.search.click(); assert.equal(f.calls.length, 0);
+  await e.folder.click(); assert.equal(e.search.disabled, false);
+  await e.search.click(); assert.match(e.status.textContent, /inciert/i);
+  assert.equal(f.data.size, 0); assert.ok(f.calls.every(call => call.method === 'GET'));
+  f.files.set('fixed-id', { id: 'fixed-id', name: 'recovery-fixed-id.json', mimeType: 'application/json', parents: ['folder-id'], trashed: false, content: '{"fiction":"Registro de prueba ficticio"}' });
+  await e.search.click(); assert.match(e.status.textContent, /verificad/i);
+  assert.equal(f.data.size, 0); assert.ok(f.calls.every(call => call.method === 'GET'));
+});
 test('explicit confirmation names destination; cancellation and missing lock never write', async () => {
   const f = fixture(); let e = f.load(); await connect(e); f.confirmed = false; await e.run.click();
   assert.match(f.prompt, /Test folder/); assert.match(f.prompt, /folder-id/); assert.match(f.prompt, /user/);

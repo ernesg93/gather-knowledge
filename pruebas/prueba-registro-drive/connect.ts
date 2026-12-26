@@ -5,7 +5,7 @@ import { openDriveFolderPicker } from '../../src/services/googleDrive.ts';
 import { bindRecovery } from './page.js';
 
 const auth = initializeAuth(initializeApp(firebaseConfig, 'recovery-drive-test'), { persistence: inMemoryPersistence, popupRedirectResolver: browserPopupRedirectResolver });
-const elements = Object.fromEntries(['signin', 'folder', 'run', 'lose', 'selection', 'status'].map(id => [id, document.getElementById(id)!]));
+const elements = Object.fromEntries(['signin', 'folder', 'run', 'search', 'lose', 'selection', 'status'].map(id => [id, document.getElementById(id)!]));
 bindRecovery({
   elements,
   async login() {
