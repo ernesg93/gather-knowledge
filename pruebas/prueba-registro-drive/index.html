@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Prueba aislada de recuperación en Drive</title>
+  <script src="https://apis.google.com/js/api.js" async defer></script>
+</head>
+<body>
+  <main>
+    <h1>Prueba aislada de recuperación en Drive</h1>
+    <p>Esta página puede crear un archivo real. Usá solo una cuenta y una carpeta de prueba separada; el contenido está fijado y es ficticio. No se elimina automáticamente ningún archivo.</p>
+    <p>Google solicitará los permisos <code>drive.file</code> y <code>drive.metadata.readonly</code> (lectura de metadatos). El token permanece solo en memoria. Al recargar debés reconectar la misma cuenta y seleccionar la misma carpeta.</p>
+    <p>Usá un solo dispositivo a la vez. El bloqueo del navegador serializa solo páginas del mismo origen, no dispositivos distintos. No borres el almacenamiento local: contiene la identidad necesaria para evitar otra creación. Si el bloqueo no está disponible, no se hace ninguna operación.</p>
+    <button id="signin" type="button">Conectar cuenta</button>
+    <button id="folder" type="button" disabled>Elegir carpeta de prueba</button>
+    <p id="selection"></p>
+    <label><input id="lose" type="checkbox"> Simular respuesta de creación perdida</label>
+    <button id="run" type="button" disabled>Crear o comprobar registro</button>
+    <p id="status" role="status"></p>
+  </main>
+  <script type="module" src="./connect.ts"></script>
+</body>
+</html>
