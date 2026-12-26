@@ -1,6 +1,6 @@
 import { createDefaultSchemaConfig } from '../../src/services/markdownUtils.ts';
 
-export const state = { writes: [], trackingWrites: 0, analysisRequests: [], status: 'pending', original: '# Ficha de prueba\n\nCaptura: ficticia\n\nContenido:\nhttps://example.invalid/articulo\n\nNota:\nNota ficticia\n', failSave: new URLSearchParams(location.search).get('fail') === 'save' };
+export const state = { writes: [], trackingWrites: 0, analysisRequests: [], status: 'pending', original: '# Ficha de prueba\n\nCaptura: ficticia\n\nContenido:\nhttps://example.invalid/articulo\n\nNota:\nNota ficticia\n', failure: new URLSearchParams(location.search).get('fail') };
 export const clearDriveContentCache = () => {};
 export const discoverExistingVaultsInDrive = async () => [];
 export const inspectKnownVaultFolder = async () => ({ status: 'existing' });
@@ -11,7 +11,7 @@ export async function initializeOrHydrateVault() {
 }
 export async function upsertDriveTextFile(_token, file) {
   state.writes.push({ ...file });
-  if (state.failSave) throw new Error('Fallo ficticio de guardado');
+  if (state.failure === 'save' || (state.failure === 'metadata' && file.name === 'index.json')) throw new Error('Fallo ficticio de guardado');
   return { id: file.fileId || `file-${state.writes.length}`, name: file.name, modifiedTime: '2024-01-01T00:00:00.000Z' };
 }
 export async function readDriveTextFile() { throw new Error('Lectura no implementada en simulación'); }

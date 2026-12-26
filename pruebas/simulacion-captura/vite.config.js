@@ -4,10 +4,12 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const cacheDir = process.env.SIMULATION_CACHE_DIR;
+if (!cacheDir || !path.isAbsolute(cacheDir)) throw new Error('SIMULATION_CACHE_DIR debe ser una ruta absoluta dentro del directorio temporal de la prueba.');
 export default defineConfig({
   root: here,
   envDir: '/dev/null',
-  cacheDir: '/tmp/synapse-capture-vite-cache',
+  cacheDir,
   plugins: [react()],
   resolve: { alias: [
     { find: /(?:\.\/|\.\.\/)services\/firebaseAuth\.ts$/, replacement: path.join(here, 'auth.js') },
